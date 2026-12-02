@@ -7,18 +7,68 @@ use App\Models\BillItem;
 use App\Models\BillingStatus;
 use App\Models\Meter;
 use App\Models\Payment;
+use App\Models\PaymentMethod;
 use App\Models\User;
 use App\Rules\PaymentRules;
 use App\Support\InputCleaner;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class PaymentService
 {
+    /**
+     * @return array{payments: LengthAwarePaginator, search: string}
+     */
+    public function list(mixed $search = null): array
+    {
+        $term = $this->cleanSearch($search);
+        $payments = Payment::query()
+            ->with(['bill.customer', 'paymentMethod', 'receivedBy'])
+            ->search($term)
+            ->orderByDesc('paid_at')
+            ->orderByDesc('id')
+            ->paginate($this->paymentsPerPage())
+            ->withQueryString()
+            ->through(fn (Payment $payment): array => [
+                'id' => $payment->id,
+                'bill_id' => $payment->bill_id,
+                'customer_name' => $payment->bill->customer->full_name,
+                'payment_method' => $payment->paymentMethod->name,
+                'amount' => Payment::formatMoney($payment->amount),
+                'amount_tendered' => Payment::formatMoney($payment->amount_tendered),
+                'change_amount' => Payment::formatMoney($payment->change_amount),
+                'received_by' => $payment->receivedBy?->name ?? $payment->received_by_name ?? '—',
+                'reference_no' => $payment->reference_no,
+                'paid_at' => $payment->paid_at->format('Y-m-d H:i'),
+            ]);
+
+        return [
+            'payments' => $payments,
+            'search' => $term,
+        ];
+    }
+
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    public function paymentMethods(): array
+    {
+        return PaymentMethod::query()
+            ->where('name', 'Cash')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (PaymentMethod $paymentMethod): array => [
+                'id' => $paymentMethod->id,
+                'name' => $paymentMethod->name,
+            ])
+            ->all();
+    }
+
     public function record(Bill|int $bill, array $data, User $cashier): Payment
     {
         $billId = $bill instanceof Bill ? (int) $bill->getKey() : $bill;
@@ -223,6 +273,15 @@ class PaymentService
         }
 
         return $data;
+    }
+
+    private function cleanSearch(mixed $search): string
+    {
+        if (! is_string($search)) {
+            return '';
+        }
+
+        return mb_substr(InputCleaner::text($search), 0, 100);
     }
 
     private function generateReference(string $paidAt): string

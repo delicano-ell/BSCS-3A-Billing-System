@@ -15,6 +15,7 @@ use App\Models\Premise;
 use App\Models\RateSchedule;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class RoleAccessTest extends TestCase
@@ -45,6 +46,7 @@ class RoleAccessTest extends TestCase
 
     public function test_admin_users_can_use_all_admin_only_routes(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-01'));
         $this->actingAs(User::factory()->admin()->create());
         $records = $this->createRouteRecords();
 
@@ -64,6 +66,24 @@ class RoleAccessTest extends TestCase
             ->assertRedirect(route('meter-readings.create'));
         $this->delete(route('payments.destroy', $records['payment']))
             ->assertRedirect(route('payments.index'));
+    }
+
+    public function test_opening_bills_and_meter_readings_keeps_the_signed_in_role(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        $this->get(route('bills.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('auth.user.id', $admin->id)
+                ->where('auth.user.role', User::ROLE_ADMIN));
+
+        $this->get(route('meter-readings.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('auth.user.id', $admin->id)
+                ->where('auth.user.role', User::ROLE_ADMIN));
     }
 
     public function test_staff_users_can_still_record_readings_generate_bills_and_record_payments(): void

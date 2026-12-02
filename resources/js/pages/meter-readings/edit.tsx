@@ -3,9 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
+import { dateRangeFromTodayThroughNextMonth } from '@/lib/date-limits';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { CalendarDays } from 'lucide-react';
+import { useRef, type FormEventHandler } from 'react';
 
 type Reading = {
     id: number;
@@ -24,8 +26,11 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 export default function Edit({ reading }: { reading: Reading }) {
     const { errors: pageErrors } = usePage<{ errors: Record<string, string> }>().props;
+    const dateRange = dateRangeFromTodayThroughNextMonth();
+    const readingDateInput = useRef<HTMLInputElement>(null);
     const { data, setData, put, processing, errors } = useForm({
         current_reading: reading.current_reading,
+        reading_date: reading.reading_date,
     });
 
     const submit: FormEventHandler = (event) => {
@@ -33,10 +38,17 @@ export default function Edit({ reading }: { reading: Reading }) {
         put(`/meter-readings/${reading.id}`);
     };
 
-    const used =
-        data.current_reading !== ''
-            ? (Number(data.current_reading) - Number(reading.previous_reading)).toFixed(2)
-            : null;
+    const openDatePicker = () => {
+        const input = readingDateInput.current;
+
+        if (input && typeof input.showPicker === 'function') {
+            input.showPicker();
+        } else {
+            input?.focus();
+        }
+    };
+
+    const used = data.current_reading !== '' ? (Number(data.current_reading) - Number(reading.previous_reading)).toFixed(2) : null;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -47,13 +59,13 @@ export default function Edit({ reading }: { reading: Reading }) {
 
                 {reading.is_billed && (
                     <p className="rounded-md border p-3 text-sm">
-                        This reading is linked to a bill. Saving changes recalculates the bill, and deletion is unavailable.
+                        This reading is linked to a bill. Saving changes recalculates the bill, but the reading date cannot be changed.
                     </p>
                 )}
 
                 {!reading.is_billed && (
                     <p className="rounded-md border p-3 text-sm">
-                        Meter and reading date cannot be changed. To change either, delete this reading and record a new one.
+                        The meter cannot be changed. The reading date can be updated while keeping it in sequence with the meter’s other readings.
                     </p>
                 )}
 
@@ -93,10 +105,33 @@ export default function Edit({ reading }: { reading: Reading }) {
                 {used !== null && <p className="text-muted-foreground text-sm">Consumption: {used} kWh</p>}
 
                 <div className="space-y-1">
-                    <Label>Reading date</Label>
-                    <p aria-readonly="true" className="rounded-md border px-3 py-2 text-sm">
-                        {reading.reading_date}
-                    </p>
+                    <Label htmlFor="reading_date">Reading date</Label>
+                    <div className="relative">
+                        <Input
+                            ref={readingDateInput}
+                            id="reading_date"
+                            type="date"
+                            min={dateRange.min}
+                            max={dateRange.max}
+                            value={data.reading_date}
+                            disabled={reading.is_billed}
+                            onChange={(event) => setData('reading_date', event.target.value)}
+                            className="pr-10"
+                        />
+                        {!reading.is_billed && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label="Choose reading date"
+                                className="text-muted-foreground absolute top-1/2 right-1 -translate-y-1/2"
+                                onClick={openDatePicker}
+                            >
+                                <CalendarDays aria-hidden="true" />
+                            </Button>
+                        )}
+                    </div>
+                    <InputError message={errors.reading_date} />
                 </div>
 
                 <div className="flex gap-2">

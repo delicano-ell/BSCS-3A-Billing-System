@@ -13,6 +13,7 @@ use App\Models\Premise;
 use App\Models\RateSchedule;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -129,6 +130,7 @@ class BillingWorkflowTest extends TestCase
 
     public function test_billing_period_requires_valid_start_end_and_due_dates(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-01'));
         $this->actingAs(User::factory()->admin()->create());
 
         $this->from(route('billing-periods.create'))

@@ -53,34 +53,33 @@ class MeterReadingServiceTest extends TestCase
         $this->assertSame('2030-11-12', DateLimits::max());
     }
 
-    public function test_reading_service_uses_the_configured_date_limit(): void
+    public function test_reading_service_rejects_dates_outside_the_current_and_next_month_window(): void
     {
         Carbon::setTestNow('2026-11-12 12:00:00');
         $meter = $this->createMeter();
         $service = app(MeterReadingService::class);
 
-        config(['billing.date_limit_years' => 10]);
-        $reading = $service->record([
+        $nextMonthReading = $service->record([
             'meter_id' => $meter->id,
             'current_reading' => '5.00',
-            'reading_date' => '2022-11-12',
+            'reading_date' => '2026-12-31',
         ]);
-        $this->assertNotNull($reading->id);
+        $this->assertSame('2026-12-31', $nextMonthReading->reading_date->toDateString());
 
-        config(['billing.date_limit_years' => 3]);
-
-        try {
-            $service->record([
-                'meter_id' => $meter->id,
-                'current_reading' => '6.00',
-                'reading_date' => '2022-11-12',
-            ]);
-            $this->fail('The same date should be rejected after reducing the configured limit.');
-        } catch (ValidationException $exception) {
-            $this->assertSame(
-                'The reading date must be within the last 10 years.',
-                $exception->errors()['reading_date'][0],
-            );
+        foreach ([
+            '2026-11-11' => 'The reading date cannot be before today.',
+            '2027-01-01' => 'The reading date cannot be later than the end of next month.',
+        ] as $readingDate => $expectedError) {
+            try {
+                $service->record([
+                    'meter_id' => $meter->id,
+                    'current_reading' => '5.00',
+                    'reading_date' => $readingDate,
+                ]);
+                $this->fail('A reading date outside the current and next month window should be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertSame($expectedError, $exception->errors()['reading_date'][0]);
+            }
         }
     }
 

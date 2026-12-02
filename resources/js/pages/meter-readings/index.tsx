@@ -1,5 +1,5 @@
-import { Button } from '@/components/ui/button';
 import ScrollableTable from '@/components/scrollable-table';
+import { Button } from '@/components/ui/button';
 import { useRole } from '@/hooks/use-role';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
@@ -21,16 +21,24 @@ type Reading = {
 };
 
 type PageLink = { url: string | null; label: string; active: boolean };
+type PendingReading = {
+    id: number;
+    meter_id: number;
+    meter_number: string;
+    customer_name: string;
+    reading_month: string;
+};
 
 type Props = {
     readings: { data: Reading[]; links: PageLink[] };
+    pendingReadings: PendingReading[];
     search: string;
     success?: string | null;
 };
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Meter Readings', href: '/meter-readings' }];
 
-export default function Index({ readings, search: initialSearch, success }: Props) {
+export default function Index({ readings, pendingReadings, search: initialSearch, success }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const { isAdmin } = useRole();
     const [search, setSearch] = useState(initialSearch);
@@ -56,6 +64,45 @@ export default function Index({ readings, search: initialSearch, success }: Prop
                     <p role="status" className="mb-4 rounded-md border border-green-600/30 bg-green-600/10 p-3 text-sm">
                         {success}
                     </p>
+                )}
+
+                {pendingReadings.length > 0 && (
+                    <section className="mb-6">
+                        <div className="mb-3">
+                            <h2 className="text-lg font-semibold">Pending monthly readings</h2>
+                            <p className="text-muted-foreground text-sm">
+                                These records are generated automatically. Enter the actual meter value to complete each one.
+                            </p>
+                        </div>
+                        <ScrollableTable>
+                            <table className="w-full text-sm">
+                                <thead className="bg-muted text-left">
+                                    <tr>
+                                        <th className="p-3">Month</th>
+                                        <th className="p-3">Meter</th>
+                                        <th className="p-3">Customer</th>
+                                        <th className="p-3">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {pendingReadings.map((task) => (
+                                        <tr key={task.id} className="border-t">
+                                            <td className="p-3">{task.reading_month}</td>
+                                            <td className="p-3">{task.meter_number}</td>
+                                            <td className="p-3">{task.customer_name}</td>
+                                            <td className="p-3">
+                                                <Button size="sm" asChild>
+                                                    <Link href={`/meter-readings/create?meter_id=${task.meter_id}&task_id=${task.id}`}>
+                                                        Record reading
+                                                    </Link>
+                                                </Button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </ScrollableTable>
+                    </section>
                 )}
 
                 <form onSubmit={submitSearch} className="mb-4 flex max-w-xl gap-2">

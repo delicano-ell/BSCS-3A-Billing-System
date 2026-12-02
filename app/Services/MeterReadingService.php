@@ -5,9 +5,12 @@ namespace App\Services;
 use App\Models\Bill;
 use App\Models\Meter;
 use App\Models\MeterReading;
+use App\Models\MeterReadingTask;
 use App\Rules\MeterReadingRules;
+use App\Support\DateLimits;
 use App\Support\InputCleaner;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -17,6 +20,102 @@ class MeterReadingService
 {
     public function __construct(private readonly BillingService $billingService) {}
 
+    /**
+     * @return array{readings: LengthAwarePaginator, pendingReadings: array<int, array{id: int, meter_id: int, meter_number: string, customer_name: string, reading_month: string}>, search: string}
+     */
+    public function list(mixed $search = null): array
+    {
+        $term = $this->cleanSearch($search);
+        $readings = MeterReading::query()
+            ->with('meter.premise.customer')
+            ->search($term)
+            ->orderByDesc('reading_date')
+            ->orderByDesc('id')
+            ->paginate($this->itemsPerPage())
+            ->withQueryString();
+        $pageFlags = $this->pageFlags($readings->getCollection());
+
+        return [
+            'readings' => $readings->through(fn (MeterReading $reading): array => $reading->toListItem(
+                in_array($reading->id, $pageFlags['billed_reading_ids'], true),
+                in_array($reading->meter->id, $pageFlags['disconnected_meter_ids'], true),
+            )),
+            'pendingReadings' => MeterReadingTask::query()
+                ->whereNull('completed_reading_id')
+                ->with('meter.premise.customer')
+                ->orderBy('reading_month')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (MeterReadingTask $task): array => [
+                    'id' => $task->id,
+                    'meter_id' => $task->meter_id,
+                    'meter_number' => $task->meter->meter_number,
+                    'customer_name' => $task->meter->premise->customer->full_name,
+                    'reading_month' => $task->reading_month->format('F Y'),
+                ])
+                ->all(),
+            'search' => $term,
+        ];
+    }
+
+    /**
+     * @return array{meters: array<int, array{id: int, label: string, last_reading: mixed}>, selectedMeterId: int|null, selectedTaskId: int|null}
+     */
+    public function createFormData(mixed $meterId, mixed $taskId = null): array
+    {
+        $meters = Meter::query()
+            ->where('is_active', true)
+            ->with('premise.customer')
+            ->with(['meterReadings' => fn ($query) => $query
+                ->orderByDesc('reading_date')
+                ->orderByDesc('id')
+                ->limit(1)])
+            ->orderBy('meter_number')
+            ->get()
+            ->map(fn (Meter $meter): array => [
+                'id' => $meter->id,
+                'label' => $meter->meter_number.' — '.$meter->premise->customer->full_name,
+                'last_reading' => $meter->meterReadings->first()?->current_reading ?? '0.00',
+            ])
+            ->all();
+
+        $cleanMeterId = filter_var(InputCleaner::collapseWhitespace($meterId), FILTER_VALIDATE_INT);
+        $selectedMeter = $cleanMeterId === false
+            ? null
+            : collect($meters)->firstWhere('id', $cleanMeterId);
+        $cleanTaskId = filter_var(InputCleaner::collapseWhitespace($taskId), FILTER_VALIDATE_INT);
+        $selectedTask = $cleanTaskId === false || $selectedMeter === null
+            ? null
+            : MeterReadingTask::query()
+                ->whereNull('completed_reading_id')
+                ->where('meter_id', $selectedMeter['id'])
+                ->find($cleanTaskId);
+
+        return [
+            'meters' => $meters,
+            'selectedMeterId' => $selectedMeter['id'] ?? null,
+            'selectedTaskId' => $selectedTask?->id,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function editData(MeterReading $meterReading): array
+    {
+        $meterReading->load('meter.premise.customer');
+
+        return [
+            'id' => $meterReading->id,
+            'meter_id' => $meterReading->meter_id,
+            'meter_label' => $meterReading->meter->meter_number.' — '.$meterReading->meter->premise->customer->full_name,
+            'previous_reading' => $meterReading->previous_reading,
+            'current_reading' => $meterReading->current_reading,
+            'reading_date' => $meterReading->reading_date->toDateString(),
+            'is_billed' => $this->isBilled($meterReading),
+        ];
+    }
+
     public function record(array $data): MeterReading
     {
         $data = $this->cleanInput($data);
@@ -24,6 +123,21 @@ class MeterReadingService
 
         return DB::transaction(function () use ($validated): MeterReading {
             $meter = Meter::query()->lockForUpdate()->findOrFail($validated['meter_id']);
+            $task = null;
+            if (isset($validated['task_id'])) {
+                $task = MeterReadingTask::query()->lockForUpdate()->find($validated['task_id']);
+
+                if (
+                    $task === null
+                    || $task->meter_id !== $meter->id
+                    || $task->completed_reading_id !== null
+                ) {
+                    throw ValidationException::withMessages([
+                        'task_id' => 'This pending reading task is no longer available for the selected meter.',
+                    ]);
+                }
+            }
+
             $latestReading = $meter->meterReadings()
                 ->orderByDesc('reading_date')
                 ->orderByDesc('id')
@@ -49,12 +163,23 @@ class MeterReadingService
                 ]);
             }
 
-            return $meter->meterReadings()->create([
+            $reading = $meter->meterReadings()->create([
                 'previous_reading' => $this->readingFromCents($previousCents),
                 'current_reading' => $validated['current_reading'],
                 'consumption_kwh' => $this->readingFromCents($currentCents - $previousCents),
                 'reading_date' => $readingDate,
             ]);
+
+            $task ??= MeterReadingTask::query()
+                ->where('meter_id', $meter->id)
+                ->where('reading_month', Carbon::parse($readingDate)->startOfMonth()->toDateString())
+                ->whereNull('completed_reading_id')
+                ->lockForUpdate()
+                ->first();
+
+            $task?->update(['completed_reading_id' => $reading->id]);
+
+            return $reading;
         });
     }
 
@@ -66,6 +191,29 @@ class MeterReadingService
         DB::transaction(function () use ($meterReading, $validated): void {
             Meter::query()->lockForUpdate()->findOrFail($meterReading->meter_id);
             $meterReading = MeterReading::query()->lockForUpdate()->findOrFail($meterReading->id);
+            $currentDate = $meterReading->reading_date->toDateString();
+            $readingDate = $validated['reading_date'] ?? $currentDate;
+            $dateChanged = $readingDate !== $currentDate;
+
+            if ($dateChanged) {
+                if ($this->isBilled($meterReading)) {
+                    throw ValidationException::withMessages([
+                        'reading_date' => 'The reading date cannot be changed after it is linked to a bill.',
+                    ]);
+                }
+
+                Validator::make(['reading_date' => $readingDate], [
+                    'reading_date' => [
+                        'required',
+                        'date_format:Y-m-d',
+                        'after_or_equal:today',
+                        'before_or_equal:'.DateLimits::endOfNextMonth(),
+                    ],
+                ], MeterReadingRules::messages())->validate();
+
+                $this->ensureDateStaysInSequence($meterReading, $readingDate);
+            }
+
             $previousCents = $this->readingInCents($meterReading->previous_reading);
             $currentCents = $this->readingInCents((string) $validated['current_reading']);
 
@@ -99,6 +247,7 @@ class MeterReadingService
             $meterReading->update([
                 'current_reading' => $validated['current_reading'],
                 'consumption_kwh' => $this->readingFromCents($currentCents - $previousCents),
+                'reading_date' => $readingDate,
             ]);
 
             $this->billingService->recalculateForReading($meterReading);
@@ -186,7 +335,7 @@ class MeterReadingService
      */
     private function cleanInput(array $data): array
     {
-        foreach (['meter_id', 'current_reading', 'reading_date'] as $field) {
+        foreach (['meter_id', 'task_id', 'current_reading', 'reading_date'] as $field) {
             if (array_key_exists($field, $data)) {
                 $data[$field] = InputCleaner::collapseWhitespace($data[$field]);
             }
@@ -198,5 +347,53 @@ class MeterReadingService
     private function readingFromCents(int $cents): string
     {
         return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
+    }
+
+    private function ensureDateStaysInSequence(MeterReading $meterReading, string $readingDate): void
+    {
+        $originalDate = $meterReading->reading_date->toDateString();
+        $previousReading = MeterReading::query()
+            ->where('meter_id', $meterReading->meter_id)
+            ->where(fn ($query) => $query
+                ->whereDate('reading_date', '<', $originalDate)
+                ->orWhere(fn ($query) => $query
+                    ->whereDate('reading_date', $originalDate)
+                    ->where('id', '<', $meterReading->id)))
+            ->orderByDesc('reading_date')
+            ->orderByDesc('id')
+            ->first();
+        $nextReading = MeterReading::query()
+            ->where('meter_id', $meterReading->meter_id)
+            ->where(fn ($query) => $query
+                ->whereDate('reading_date', '>', $originalDate)
+                ->orWhere(fn ($query) => $query
+                    ->whereDate('reading_date', $originalDate)
+                    ->where('id', '>', $meterReading->id)))
+            ->orderBy('reading_date')
+            ->orderBy('id')
+            ->first();
+
+        if ($previousReading !== null && $readingDate < $previousReading->reading_date->toDateString()) {
+            throw ValidationException::withMessages([
+                'reading_date' => 'The reading date cannot be earlier than the previous meter reading date ('
+                    .$previousReading->reading_date->toDateString().').',
+            ]);
+        }
+
+        if ($nextReading !== null && $readingDate > $nextReading->reading_date->toDateString()) {
+            throw ValidationException::withMessages([
+                'reading_date' => 'The reading date cannot be later than the next meter reading date ('
+                    .$nextReading->reading_date->toDateString().').',
+            ]);
+        }
+    }
+
+    private function cleanSearch(mixed $search): string
+    {
+        if (! is_string($search)) {
+            return '';
+        }
+
+        return mb_substr(InputCleaner::text($search), 0, 100);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\CustomerType;
 use App\Models\Meter;
 use App\Models\Premise;
 use App\Rules\MeterRules;
@@ -15,6 +16,42 @@ use RuntimeException;
 
 class MeterService
 {
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    public function customerTypeOptions(): array
+    {
+        return CustomerType::query()
+            ->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(fn (CustomerType $customerType): array => [
+                'id' => $customerType->id,
+                'name' => $customerType->name,
+            ])
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function editData(Meter $meter): array
+    {
+        $meter->load('premise.customer');
+
+        return [
+            'id' => $meter->id,
+            'meter_number' => $meter->meter_number,
+            'account_number' => $meter->premise->customer->account_number,
+            'full_name' => $meter->premise->customer->full_name,
+            'phone' => $meter->premise->customer->phone ?? '',
+            'email' => $meter->premise->customer->email ?? '',
+            'street' => $meter->premise->street,
+            'barangay' => $meter->premise->barangay,
+            'city' => $meter->premise->city,
+            'province' => $meter->premise->province,
+        ];
+    }
+
     /**
      * @return array{meter: Meter, meter_number: string, account_number: string}
      */

@@ -36,7 +36,7 @@ class MeterCreationTest extends TestCase
             'barangay' => 'Central',
             'city' => 'Test City',
             'province' => 'Test Province',
-            'installed_at' => '2026-11-09',
+            'installed_at' => now()->toDateString(),
         ])->assertRedirect(route('meter-readings.create', ['meter_id' => 1]));
 
         $meterId = Meter::query()->value('id');
@@ -209,12 +209,12 @@ class MeterCreationTest extends TestCase
         $this->assertSame(0, Meter::query()->count());
     }
 
-    public function test_meter_installation_dates_outside_the_ten_year_range_are_rejected(): void
+    public function test_meter_installation_dates_outside_the_current_and_next_month_window_are_rejected(): void
     {
         $this->actingAs(User::factory()->create());
         $customerType = CustomerType::create(['name' => 'Residential']);
 
-        foreach ([now()->subYears(11), now()->addYears(11)] as $date) {
+        foreach ([now()->subDay(), now()->addMonthNoOverflow()->endOfMonth()->addDay()] as $date) {
             $data = $this->meterData($customerType->id, 1);
             $data['installed_at'] = $date->toDateString();
 
@@ -252,7 +252,7 @@ class MeterCreationTest extends TestCase
             'barangay' => 'Central',
             'city' => 'Test City',
             'province' => 'Test Province',
-            'installed_at' => '2026-11-09',
+            'installed_at' => now()->toDateString(),
         ];
     }
 }

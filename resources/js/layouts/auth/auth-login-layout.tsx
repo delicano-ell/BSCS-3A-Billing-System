@@ -1,6 +1,5 @@
-import AppLogoIcon from '@/components/app-logo-icon';
-import { type SharedData } from '@/types';
-import { Link, usePage } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
+import { ArrowLeft, Check, Zap } from 'lucide-react';
 
 type Props = {
     children: React.ReactNode;
@@ -8,34 +7,67 @@ type Props = {
     description: string;
 };
 
+const highlights = ['Customer management', 'Meter readings', 'Bill generation', 'Payment monitoring'];
+
 export default function AuthLoginLayout({ children, title, description }: Props) {
-    const { name } = usePage<SharedData>().props;
-
     return (
-        <div className="bg-background text-foreground flex min-h-svh flex-col p-4 sm:p-8">
-            <header className="mx-auto flex w-full max-w-5xl justify-end">
-                <Link href={route('home')} className="text-sm underline-offset-4 hover:underline">
-                    Home
+        <div className="grid min-h-svh bg-white text-[#07103a] lg:grid-cols-2">
+            {/* Left: brand panel */}
+            <aside className="hidden flex-col justify-between gap-10 bg-[#052a8f] p-12 text-white lg:flex xl:p-16">
+                <Link href={route('home')} className="flex items-center gap-3 self-start">
+                    <Zap className="size-12 fill-amber-400 text-amber-400" aria-hidden="true" />
+                    <span className="flex flex-col">
+                        <span className="text-3xl leading-tight font-bold">E-Billing</span>
+                        <span className="text-sm text-blue-100">Electrical Billing System</span>
+                    </span>
                 </Link>
-            </header>
 
-            <main className="flex flex-1 items-center justify-center py-8">
-                <section className="bg-card grid w-full max-w-4xl overflow-hidden rounded-xl border shadow-sm md:min-h-[380px] md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-                    <div className="flex items-center p-6 sm:p-10 lg:p-12">
-                        <div className="w-full max-w-sm space-y-6">
-                            <div className="space-y-2">
-                                <h1 className="text-xl font-semibold">{title}</h1>
-                                <p className="text-muted-foreground text-sm">{description}</p>
-                            </div>
-                            {children}
+                <div className="max-w-lg space-y-8">
+                    <div>
+                        <p className="text-4xl leading-tight font-bold xl:text-5xl">
+                            Manage Your Electricity Bills <span className="block text-amber-400">With Ease.</span>
+                        </p>
+                        <p className="mt-4 text-lg text-blue-100">Organized. Reliable. Efficient.</p>
+                    </div>
+                    <ul className="space-y-4">
+                        {highlights.map((item) => (
+                            <li key={item} className="flex items-center gap-3">
+                                <span className="flex size-6 items-center justify-center rounded-full bg-white/15">
+                                    <Check className="size-4 text-amber-400" aria-hidden="true" />
+                                </span>
+                                {item}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+
+                <p className="text-sm text-blue-100">© {new Date().getFullYear()} E-Billing System. All rights reserved.</p>
+            </aside>
+
+            {/* Right: form */}
+            <main className="flex flex-col p-5 sm:p-8">
+                <Link href={route('home')} className="flex items-center gap-2 self-end text-sm font-semibold text-[#0038b8] hover:underline">
+                    <ArrowLeft className="size-4" aria-hidden="true" />
+                    Back to Home
+                </Link>
+
+                <div className="flex flex-1 items-center justify-center py-10">
+                    <div className="w-full max-w-sm space-y-6">
+                        {/* Logo for small screens, where the brand panel is hidden */}
+                        <div className="flex items-center gap-3 lg:hidden">
+                            <Zap className="size-10 fill-amber-400 text-amber-400" aria-hidden="true" />
+                            <span className="flex flex-col">
+                                <span className="text-2xl leading-tight font-bold text-[#0038b8]">E-Billing</span>
+                                <span className="text-xs">Electrical Billing System</span>
+                            </span>
                         </div>
+                        <div className="space-y-2">
+                            <h1 className="text-2xl font-bold">{title}</h1>
+                            <p className="text-sm text-slate-600">{description}</p>
+                        </div>
+                        {children}
                     </div>
-
-                    <div className="flex min-h-56 flex-col items-center justify-center gap-4 bg-[#fff2f2] p-8 text-center text-[#f53003]">
-                        <AppLogoIcon className="size-14" aria-hidden="true" />
-                        <span className="text-xl font-semibold">{name}</span>
-                    </div>
-                </section>
+                </div>
             </main>
         </div>
     );

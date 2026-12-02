@@ -17,19 +17,7 @@ class UserController extends Controller
 
     public function index(Request $request): Response
     {
-        $search = $this->searchTerm($request);
-
-        $users = User::query()
-            ->select(['id', 'name', 'email', 'role'])
-            ->search($search)
-            ->orderBy('name')
-            ->paginate((int) config('billing.users_per_page'))
-            ->withQueryString();
-
-        return Inertia::render('users/index', [
-            'users' => $users,
-            'search' => $search,
-        ]);
+        return Inertia::render('users/index', $this->userService->list($request->query('search')));
     }
 
     public function create(): Response
@@ -47,7 +35,7 @@ class UserController extends Controller
     public function edit(User $user): Response
     {
         return Inertia::render('users/edit', [
-            'user' => $user->only(['id', 'name', 'email', 'role']),
+            'user' => $this->userService->editData($user),
         ]);
     }
 

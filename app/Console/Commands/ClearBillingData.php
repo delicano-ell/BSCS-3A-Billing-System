@@ -23,6 +23,7 @@ class ClearBillingData extends Command
             'payments',
             'bill_items',
             'bills',
+            'meter_reading_tasks',
             'meter_readings',
             'meters',
             'premises',

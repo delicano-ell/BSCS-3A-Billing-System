@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
-import { dateRangeAroundToday } from '@/lib/date-limits';
+import { dateRangeFromTodayThroughNextMonth } from '@/lib/date-limits';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { CalendarDays } from 'lucide-react';
+import { useRef, type FormEventHandler } from 'react';
 
 type CustomerTypeOption = { id: number; name: string };
 
@@ -17,7 +18,8 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 export default function Create({ customerTypes }: { customerTypes: CustomerTypeOption[] }) {
-    const dateRange = dateRangeAroundToday(10, 0);
+    const dateRange = dateRangeFromTodayThroughNextMonth();
+    const installedAtInput = useRef<HTMLInputElement>(null);
     const { data, setData, post, processing, errors } = useForm({
         full_name: '',
         email: '',
@@ -29,6 +31,14 @@ export default function Create({ customerTypes }: { customerTypes: CustomerTypeO
         province: '',
         installed_at: dateRange.max,
     });
+
+    const openDatePicker = (input: HTMLInputElement | null) => {
+        if (input && typeof input.showPicker === 'function') {
+            input.showPicker();
+        } else {
+            input?.focus();
+        }
+    };
 
     const submit: FormEventHandler = (event) => {
         event.preventDefault();
@@ -108,14 +118,28 @@ export default function Create({ customerTypes }: { customerTypes: CustomerTypeO
                 <p className="text-muted-foreground text-sm">The meter number will be generated automatically.</p>
                 <div className="space-y-1">
                     <Label htmlFor="installed_at">Installation date</Label>
-                    <Input
-                        id="installed_at"
-                        type="date"
-                        min={dateRange.min}
-                        max={dateRange.max}
-                        value={data.installed_at}
-                        onChange={(event) => setData('installed_at', event.target.value)}
-                    />
+                    <div className="relative">
+                        <Input
+                            ref={installedAtInput}
+                            id="installed_at"
+                            type="date"
+                            min={dateRange.min}
+                            max={dateRange.max}
+                            value={data.installed_at}
+                            onChange={(event) => setData('installed_at', event.target.value)}
+                            className="pr-10"
+                        />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Choose installation date"
+                            className="text-muted-foreground absolute top-1/2 right-1 -translate-y-1/2"
+                            onClick={() => openDatePicker(installedAtInput.current)}
+                        >
+                            <CalendarDays aria-hidden="true" />
+                        </Button>
+                    </div>
                     <InputError message={errors.installed_at} />
                 </div>
 

@@ -6,12 +6,59 @@ use App\Models\User;
 use App\Rules\UserRules;
 use App\Support\InputCleaner;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class UserService
 {
+    /**
+     * @return array{users: LengthAwarePaginator, search: string}
+     */
+    public function list(mixed $search = null): array
+    {
+        $term = $this->cleanSearch($search);
+
+        return [
+            'users' => User::query()
+                ->select(['id', 'name', 'email', 'role'])
+                ->search($term)
+                ->orderBy('name')
+                ->paginate((int) config('billing.users_per_page'))
+                ->withQueryString(),
+            'search' => $term,
+        ];
+    }
+
+    /**
+     * @return array{id: int, name: string, email: string, role: string}
+     */
+    public function editData(User $user): array
+    {
+        return $user->only(['id', 'name', 'email', 'role']);
+    }
+
+    /**
+     * @param array{name: string, email: string} $data
+     */
+    public function updateProfile(User $user, array $data): void
+    {
+        $data = $this->cleanInput($data);
+        $user->fill($data);
+
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+    }
+
+    public function deleteAccount(User $user): void
+    {
+        $user->delete();
+    }
+
     /**
      * @param array{name: string, email: string, password: string, role: string} $data
      */
@@ -114,5 +161,14 @@ class UserService
         }
 
         return $data;
+    }
+
+    private function cleanSearch(mixed $search): string
+    {
+        if (! is_string($search)) {
+            return '';
+        }
+
+        return mb_substr(InputCleaner::text($search), 0, 100);
     }
 }

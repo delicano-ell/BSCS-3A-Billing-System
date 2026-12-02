@@ -2,7 +2,6 @@
 
 namespace App\Rules;
 
-use App\Models\Customer;
 use App\Models\Meter;
 use App\Support\DateLimits;
 use Illuminate\Validation\Rule;
@@ -20,7 +19,13 @@ class MeterRules
             'barangay' => ['required', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:255'],
             'province' => ['required', 'string', 'max:255'],
-            'installed_at' => ['required', 'date_format:Y-m-d', 'max:10', 'after_or_equal:'.DateLimits::min(), 'before_or_equal:today'],
+            'installed_at' => [
+                'required',
+                'date_format:Y-m-d',
+                'max:10',
+                'after_or_equal:today',
+                'before_or_equal:'.DateLimits::endOfNextMonth(),
+            ],
         ];
     }
 
@@ -50,8 +55,8 @@ class MeterRules
     public static function messages(): array
     {
         return [
-            'installed_at.after_or_equal' => 'The installation date must be within the last 10 years.',
-            'installed_at.before_or_equal' => 'The installation date cannot be in the future.',
+            'installed_at.after_or_equal' => 'The installation date cannot be before today.',
+            'installed_at.before_or_equal' => 'The installation date cannot be later than the end of next month.',
             'meter_number.unique' => 'This meter number is already used by another meter.',
             'meter_number.regex' => 'The meter number may contain only letters, digits, and hyphens.',
             'phone.regex' => CustomerPhoneNumber::MESSAGE,

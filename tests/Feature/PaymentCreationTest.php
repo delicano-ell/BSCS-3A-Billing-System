@@ -3,9 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Bill;
-use App\Models\BillItem;
 use App\Models\BillingPeriod;
 use App\Models\BillingStatus;
+use App\Models\BillItem;
 use App\Models\Customer;
 use App\Models\CustomerType;
 use App\Models\Meter;
@@ -77,12 +77,13 @@ class PaymentCreationTest extends TestCase
         $this->assertSame(0, Payment::query()->count());
     }
 
-    public function test_payment_dates_outside_the_ten_year_range_are_rejected(): void
+    public function test_payment_dates_outside_the_current_and_next_month_window_are_rejected(): void
     {
+        Carbon::setTestNow('2026-11-29 12:00:00');
         $this->actingAs(User::factory()->create());
         [$bill, $method] = $this->createBillAndPaymentMethod();
 
-        foreach ([now()->subYears(11), now()->addYears(11)] as $date) {
+        foreach ([now()->subDay(), now()->addMonthNoOverflow()->endOfMonth()->addDay()] as $date) {
             $this->from(route('payments.create'))
                 ->post(route('payments.store'), [
                     'bill_id' => $bill->id,
@@ -95,6 +96,25 @@ class PaymentCreationTest extends TestCase
         }
 
         $this->assertSame(0, Payment::query()->count());
+    }
+
+    public function test_payment_date_in_next_month_is_allowed(): void
+    {
+        Carbon::setTestNow('2026-11-29 12:00:00');
+        $this->actingAs(User::factory()->create());
+        [$bill, $method] = $this->createBillAndPaymentMethod();
+
+        $this->post(route('payments.store'), [
+            'bill_id' => $bill->id,
+            'payment_method_id' => $method->id,
+            'amount_tendered' => '100.00',
+            'paid_at' => '2026-12-01 12:00:00',
+        ])->assertRedirect(route('payments.receipt', Payment::query()->firstOrFail()));
+
+        $this->assertDatabaseHas('payments', [
+            'bill_id' => $bill->id,
+            'paid_at' => '2026-12-01 12:00:00',
+        ]);
     }
 
     public function test_tendered_amount_equal_to_balance_pays_bill_and_ignores_client_reference_and_user(): void
@@ -147,6 +167,59 @@ class PaymentCreationTest extends TestCase
                     ->component('payments/index')
                     ->has('payments.data', 0));
         }
+    }
+
+    public function test_only_cash_is_available_and_non_cash_payments_are_rejected(): void
+    {
+        $this->actingAs(User::factory()->create());
+        [$bill, $cashMethod] = $this->createBillAndPaymentMethod();
+        $gcashMethod = PaymentMethod::create(['name' => 'GCash']);
+
+        $this->get(route('payments.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('payments/create')
+                ->has('paymentMethods', 1)
+                ->where('paymentMethods.0.id', $cashMethod->id));
+
+        $this->from(route('payments.create'))
+            ->post(route('payments.store'), [
+                'bill_id' => $bill->id,
+                'payment_method_id' => $gcashMethod->id,
+                'amount_tendered' => '100.00',
+                'paid_at' => now()->format('Y-m-d H:i:s'),
+            ])
+            ->assertRedirect(route('payments.create'))
+            ->assertSessionHasErrors('payment_method_id');
+
+        $this->assertSame(0, Payment::query()->count());
+    }
+
+    public function test_cash_received_by_staff_appears_in_admin_dashboard(): void
+    {
+        $cashier = User::factory()->create(['name' => 'Front Desk']);
+        [$bill, $cashMethod] = $this->createBillAndPaymentMethod();
+
+        $this->actingAs($cashier)
+            ->post(route('payments.store'), [
+                'bill_id' => $bill->id,
+                'payment_method_id' => $cashMethod->id,
+                'amount_tendered' => '100.00',
+                'paid_at' => now()->format('Y-m-d H:i:s'),
+            ])
+            ->assertRedirect(route('payments.receipt', Payment::query()->firstOrFail()));
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('dashboard/admin')
+                ->where('summary.collected', '100.00')
+                ->where('collections_by_user.0.name', 'Front Desk')
+                ->where('collections_by_user.0.today_count', 1)
+                ->where('collections_by_user.0.today_total', '100.00')
+                ->where('payment_methods.0.method', 'Cash')
+                ->where('payment_methods.0.total', '100.00'));
     }
 
     public function test_admin_and_staff_can_open_payment_receipts(): void
@@ -452,13 +525,13 @@ class PaymentCreationTest extends TestCase
                 ->where('bills.0.balance', '100.00'));
     }
 
-    public function test_payment_method_seeder_does_not_create_check(): void
+    public function test_payment_method_seeder_creates_only_cash(): void
     {
         (new PaymentMethodSeeder)->run();
 
         $this->assertDatabaseHas('payment_methods', ['name' => 'Cash']);
-        $this->assertDatabaseHas('payment_methods', ['name' => 'GCash']);
-        $this->assertDatabaseHas('payment_methods', ['name' => 'Bank Transfer']);
+        $this->assertDatabaseMissing('payment_methods', ['name' => 'GCash']);
+        $this->assertDatabaseMissing('payment_methods', ['name' => 'Bank Transfer']);
         $this->assertDatabaseMissing('payment_methods', ['name' => 'Check']);
     }
 
@@ -468,7 +541,11 @@ class PaymentCreationTest extends TestCase
         $this->actingAs($cashier);
         [$bill, $cashMethod] = $this->createBillAndPaymentMethod();
 
-        Artisan::call('migrate:rollback', ['--step' => 1, '--force' => true]);
+        Artisan::call('migrate:reset', [
+            '--path' => database_path('migrations/2026_11_11_152900_overhaul_payments_table.php'),
+            '--realpath' => true,
+            '--force' => true,
+        ]);
         $checkMethodId = DB::table('payment_methods')->insertGetId([
             'name' => 'Check',
             'created_at' => now(),

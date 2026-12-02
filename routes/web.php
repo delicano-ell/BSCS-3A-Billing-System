@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\BillingPeriodController;
+use App\Http\Controllers\BillingSetupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MeterController;
 use App\Http\Controllers\MeterReadingController;
@@ -11,8 +12,12 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', function () {
-    return Inertia::render('welcome');
+    return Inertia::render('welcome', ['page' => 'home']);
 })->name('home');
+
+Route::get('/about', function () {
+    return Inertia::render('welcome', ['page' => 'about']);
+})->name('about');
 
 Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
@@ -37,6 +42,18 @@ Route::middleware(['auth'])->group(function () {
 
     Route::middleware('role:admin')->group(function () {
         Route::resource('users', UserController::class);
+        Route::resource('billing-setup', BillingSetupController::class)
+            ->only(['index', 'store']);
+        Route::put('billing-setup/customer-types/{customerType}', [BillingSetupController::class, 'updateCustomerType'])
+            ->name('billing-setup.customer-types.update');
+        Route::delete('billing-setup/customer-types/{customerType}', [BillingSetupController::class, 'destroyCustomerType'])
+            ->name('billing-setup.customer-types.destroy');
+        Route::post('billing-setup/rates', [BillingSetupController::class, 'storeRateSchedule'])
+            ->name('billing-setup.rates.store');
+        Route::put('billing-setup/rates/{rateSchedule}', [BillingSetupController::class, 'updateRateSchedule'])
+            ->name('billing-setup.rates.update');
+        Route::delete('billing-setup/rates/{rateSchedule}', [BillingSetupController::class, 'destroyRateSchedule'])
+            ->name('billing-setup.rates.destroy');
 
         Route::resource('billing-periods', BillingPeriodController::class)
             ->only(['create', 'store']);

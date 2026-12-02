@@ -4,10 +4,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useRole } from '@/hooks/use-role';
 import AppLayout from '@/layouts/app-layout';
-import { dateRangeAroundToday } from '@/lib/date-limits';
+import { dateRangeFromTodayThroughNextMonth } from '@/lib/date-limits';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { CalendarDays } from 'lucide-react';
+import { useRef, type FormEventHandler } from 'react';
 
 type MeterOption = { id: number; label: string; last_reading: string };
 
@@ -19,22 +20,34 @@ const breadcrumbs: BreadcrumbItem[] = [
 export default function Create({
     meters,
     selectedMeterId,
+    selectedTaskId,
     success,
 }: {
     meters: MeterOption[];
     selectedMeterId: number | null;
+    selectedTaskId: number | null;
     success?: string | null;
 }) {
     const { isAdmin } = useRole();
-    const dateRange = dateRangeAroundToday(10, 0);
+    const dateRange = dateRangeFromTodayThroughNextMonth();
+    const readingDateInput = useRef<HTMLInputElement>(null);
     const { errors: pageErrors } = usePage<{ errors: Record<string, string> }>().props;
     const { data, setData, post, processing, errors } = useForm({
         meter_id: selectedMeterId ? String(selectedMeterId) : '',
+        task_id: selectedTaskId ? String(selectedTaskId) : '',
         current_reading: '',
         reading_date: dateRange.max,
     });
 
     const selectedMeter = meters.find((meter) => String(meter.id) === data.meter_id);
+
+    const openDatePicker = (input: HTMLInputElement | null) => {
+        if (input && typeof input.showPicker === 'function') {
+            input.showPicker();
+        } else {
+            input?.focus();
+        }
+    };
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -50,9 +63,7 @@ export default function Create({
         router.delete(`/meters/${meter.id}`);
     };
 
-    const used = selectedMeter && data.current_reading !== ''
-        ? (Number(data.current_reading) - Number(selectedMeter.last_reading)).toFixed(2)
-        : null;
+    const used = selectedMeter && data.current_reading !== '' ? (Number(data.current_reading) - Number(selectedMeter.last_reading)).toFixed(2) : null;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -96,11 +107,7 @@ export default function Create({
                 </div>
                 {pageErrors.meter && <InputError message={pageErrors.meter} />}
 
-                {selectedMeter && (
-                    <p className="text-muted-foreground text-sm">
-                        Previous reading: {selectedMeter.last_reading} kWh
-                    </p>
-                )}
+                {selectedMeter && <p className="text-muted-foreground text-sm">Previous reading: {selectedMeter.last_reading} kWh</p>}
 
                 <div className="space-y-1">
                     <Label htmlFor="current_reading">Current reading (kWh)</Label>
@@ -118,14 +125,28 @@ export default function Create({
 
                 <div className="space-y-1">
                     <Label htmlFor="reading_date">Reading date</Label>
-                    <Input
-                        id="reading_date"
-                        type="date"
-                        min={dateRange.min}
-                        max={dateRange.max}
-                        value={data.reading_date}
-                        onChange={(e) => setData('reading_date', e.target.value)}
-                    />
+                    <div className="relative">
+                        <Input
+                            ref={readingDateInput}
+                            id="reading_date"
+                            type="date"
+                            min={dateRange.min}
+                            max={dateRange.max}
+                            value={data.reading_date}
+                            onChange={(e) => setData('reading_date', e.target.value)}
+                            className="pr-10"
+                        />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Choose reading date"
+                            className="text-muted-foreground absolute top-1/2 right-1 -translate-y-1/2"
+                            onClick={() => openDatePicker(readingDateInput.current)}
+                        >
+                            <CalendarDays aria-hidden="true" />
+                        </Button>
+                    </div>
                     <InputError message={errors.reading_date} />
                 </div>
 

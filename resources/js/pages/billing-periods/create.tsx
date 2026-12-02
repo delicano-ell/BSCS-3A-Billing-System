@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
-import { dateRangeAroundToday } from '@/lib/date-limits';
+import { dateRangeFromTodayThroughNextMonth } from '@/lib/date-limits';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
@@ -14,7 +14,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 export default function Create() {
-    const dateRange = dateRangeAroundToday(10, 10);
+    const dateRange = dateRangeFromTodayThroughNextMonth();
     const { data, setData, post, processing, errors } = useForm({
         period_start: '',
         period_end: '',
@@ -49,7 +49,7 @@ export default function Create() {
                     <Input
                         id="period_end"
                         type="date"
-                        min={dateRange.min}
+                        min={data.period_start || dateRange.min}
                         max={dateRange.max}
                         value={data.period_end}
                         onChange={(event) => setData('period_end', event.target.value)}
@@ -61,7 +61,7 @@ export default function Create() {
                     <Input
                         id="due_date"
                         type="date"
-                        min={dateRange.min}
+                        min={data.period_end || dateRange.min}
                         max={dateRange.max}
                         value={data.due_date}
                         onChange={(event) => setData('due_date', event.target.value)}

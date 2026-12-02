@@ -26,15 +26,7 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Official Receipt', href: '#' },
 ];
 
-export default function Receipt({
-    receipt,
-    isDuplicate,
-    success,
-}: {
-    receipt: ReceiptDetails;
-    isDuplicate: boolean;
-    success?: string | null;
-}) {
+export default function Receipt({ receipt, success }: { receipt: ReceiptDetails; success?: string | null }) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`Receipt ${receipt.reference_no}`} />
@@ -57,7 +49,10 @@ export default function Receipt({
                     }
                 }
             `}</style>
-            <main id="payment-receipt" className="mx-auto my-6 w-full max-w-2xl rounded-lg border bg-white p-6 text-black shadow-sm sm:p-10 print:my-0 print:max-w-none print:rounded-none print:p-0 print:shadow-none">
+            <main
+                id="payment-receipt"
+                className="mx-auto my-6 w-full max-w-2xl rounded-lg border bg-white p-6 text-black shadow-sm sm:p-10 print:my-0 print:max-w-none print:rounded-none print:p-0 print:shadow-none"
+            >
                 <div className="mb-6 flex items-start justify-between gap-4 border-b pb-4">
                     <div>
                         <h1 className="text-2xl font-bold">Official Receipt</h1>
@@ -67,17 +62,12 @@ export default function Receipt({
                         <Button type="button" onClick={() => window.print()}>
                             Print receipt
                         </Button>
-                        <Button variant="outline" asChild>
+                        <Button asChild>
                             <Link href="/payments">Back to payments</Link>
                         </Button>
                     </div>
                 </div>
 
-                {isDuplicate && (
-                    <p className="mb-5 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900 print:border-black print:bg-white print:text-black">
-                        Reprint / Duplicate copy
-                    </p>
-                )}
                 {success && <p className="mb-5 text-sm text-gray-700 print:hidden">{success}</p>}
 
                 <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">

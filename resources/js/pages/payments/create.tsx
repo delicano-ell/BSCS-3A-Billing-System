@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
-import { dateRangeAroundToday } from '@/lib/date-limits';
+import { dateRangeFromTodayThroughNextMonth } from '@/lib/date-limits';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
@@ -31,13 +31,14 @@ function localDateTime(): string {
 }
 
 export default function Create({ bills, paymentMethods }: { bills: BillOption[]; paymentMethods: PaymentMethodOption[] }) {
-    const dateRange = dateRangeAroundToday(10, 0);
-    const maxPaidAt = localDateTime();
+    const dateRange = dateRangeFromTodayThroughNextMonth();
+    const currentPaidAt = localDateTime();
+    const maxPaidAt = `${dateRange.max}T23:59`;
     const { data, setData, post, processing, errors } = useForm({
         bill_id: '',
         payment_method_id: '',
         amount_tendered: '',
-        paid_at: maxPaidAt,
+        paid_at: currentPaidAt,
     });
     const selectedBill = bills.find((bill) => String(bill.id) === data.bill_id);
     const tenderedCents = Math.round(Number(data.amount_tendered) * 100);
@@ -78,8 +79,8 @@ export default function Create({ bills, paymentMethods }: { bills: BillOption[];
                             <InputError message={errors.bill_id} />
                         </div>
 
-                        {selectedBill && (
-                            selectedBill.is_disconnected && selectedBill.reconnection_fee_applies ? (
+                        {selectedBill &&
+                            (selectedBill.is_disconnected && selectedBill.reconnection_fee_applies ? (
                                 <div className="space-y-1 text-sm">
                                     <p>
                                         Balance: <span className="font-medium">{selectedBill.balance}</span>
@@ -95,8 +96,7 @@ export default function Create({ bills, paymentMethods }: { bills: BillOption[];
                                 <p className="text-sm">
                                     Balance due: <span className="font-medium">{selectedBill.balance}</span>
                                 </p>
-                            )
-                        )}
+                            ))}
 
                         <div className="space-y-1">
                             <Label htmlFor="payment_method_id">Payment method</Label>

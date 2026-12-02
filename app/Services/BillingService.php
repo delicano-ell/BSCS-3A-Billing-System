@@ -124,6 +124,7 @@ class BillingService
                     ->orWhereDate('effective_to', '>=', $date);
             })
             ->orderByDesc('effective_from')
+            ->lockForUpdate()
             ->first();
 
         if (! $schedule) {

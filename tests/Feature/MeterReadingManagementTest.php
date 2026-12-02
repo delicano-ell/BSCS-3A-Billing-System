@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Bill;
-use App\Models\BillItem;
 use App\Models\BillingPeriod;
 use App\Models\BillingStatus;
 use App\Models\Customer;
@@ -61,18 +60,18 @@ class MeterReadingManagementTest extends TestCase
         $this->assertDatabaseMissing('meter_readings', ['id' => $reading->id]);
     }
 
-    public function test_unbilled_update_ignores_submitted_meter_and_date_and_keeps_reading_consistent(): void
+    public function test_unbilled_update_can_change_date_without_changing_meter_or_reading_sequence(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         $reading = $this->createReading();
         $originalMeterId = $reading->meter_id;
-        $originalDate = $reading->reading_date->toDateString();
+        $newDate = now()->addDay()->toDateString();
         $otherMeter = Meter::factory()->create();
 
         $this->put(route('meter-readings.update', $reading), [
             'meter_id' => $otherMeter->id,
             'current_reading' => '30.00',
-            'reading_date' => now()->subDay()->toDateString(),
+            'reading_date' => $newDate,
         ])->assertRedirect(route('meter-readings.index'));
 
         $this->assertDatabaseHas('meter_readings', [
@@ -82,6 +81,23 @@ class MeterReadingManagementTest extends TestCase
             'current_reading' => 30,
             'consumption_kwh' => 25,
         ]);
+        $this->assertSame($newDate, $reading->fresh()->reading_date->toDateString());
+    }
+
+    public function test_unbilled_reading_date_cannot_be_changed_outside_date_limits(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $reading = $this->createReading();
+        $originalDate = $reading->reading_date->toDateString();
+
+        $this->from(route('meter-readings.edit', $reading))
+            ->put(route('meter-readings.update', $reading), [
+                'current_reading' => '25.00',
+                'reading_date' => now()->subDay()->toDateString(),
+            ])
+            ->assertRedirect(route('meter-readings.edit', $reading))
+            ->assertSessionHasErrors('reading_date');
+
         $this->assertSame($originalDate, $reading->fresh()->reading_date->toDateString());
     }
 
@@ -191,12 +207,12 @@ class MeterReadingManagementTest extends TestCase
         $this->assertSame(1, MeterReading::query()->where('meter_id', $reading->meter_id)->count());
     }
 
-    public function test_reading_dates_outside_the_ten_year_range_are_rejected(): void
+    public function test_reading_dates_outside_the_current_and_next_month_window_are_rejected(): void
     {
         $this->actingAs(User::factory()->create());
         $meter = $this->createMeter();
 
-        foreach ([now()->subYears(11), now()->addYears(11)] as $date) {
+        foreach ([now()->subDay(), now()->addMonthNoOverflow()->endOfMonth()->addDay()] as $date) {
             $this->from(route('meter-readings.create'))
                 ->post(route('meter-readings.store'), [
                     'meter_id' => $meter->id,
@@ -370,6 +386,16 @@ class MeterReadingManagementTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('meter-readings/edit')
                 ->where('reading.is_billed', true));
+
+        $this->from(route('meter-readings.edit', $reading))
+            ->put(route('meter-readings.update', $reading), [
+                'current_reading' => '40',
+                'reading_date' => now()->addDay()->toDateString(),
+            ])
+            ->assertRedirect(route('meter-readings.edit', $reading))
+            ->assertSessionHasErrors('reading_date');
+
+        $this->assertSame(now()->toDateString(), $reading->fresh()->reading_date->toDateString());
 
         $this->put(route('meter-readings.update', $reading), [
             'current_reading' => '42',

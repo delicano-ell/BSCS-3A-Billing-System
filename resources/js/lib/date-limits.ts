@@ -22,3 +22,13 @@ export function dateRangeAroundToday(pastYears: number, futureYears: number): { 
         max: dateWithYearOffset(today, futureYears),
     };
 }
+
+export function dateRangeFromTodayThroughNextMonth(): { min: string; max: string } {
+    const today = new Date();
+    const endOfNextMonth = new Date(today.getFullYear(), today.getMonth() + 2, 0);
+
+    return {
+        min: formatLocalDate(today),
+        max: formatLocalDate(endOfNextMonth),
+    };
+}

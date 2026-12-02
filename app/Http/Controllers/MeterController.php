@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreMeterRequest;
 use App\Http\Requests\UpdateMeterRequest;
-use App\Models\CustomerType;
 use App\Models\Meter;
 use Illuminate\Http\RedirectResponse;
 use App\Services\MeterService;
@@ -17,21 +16,8 @@ class MeterController extends Controller
 
     public function edit(Meter $meter): Response
     {
-        $meter->load('premise.customer');
-
         return Inertia::render('meters/edit', [
-            'meter' => [
-                'id' => $meter->id,
-                'meter_number' => $meter->meter_number,
-                'account_number' => $meter->premise->customer->account_number,
-                'full_name' => $meter->premise->customer->full_name,
-                'phone' => $meter->premise->customer->phone ?? '',
-                'email' => $meter->premise->customer->email ?? '',
-                'street' => $meter->premise->street,
-                'barangay' => $meter->premise->barangay,
-                'city' => $meter->premise->city,
-                'province' => $meter->premise->province,
-            ],
+            'meter' => $this->meterService->editData($meter),
         ]);
     }
 
@@ -45,16 +31,8 @@ class MeterController extends Controller
 
     public function create(): Response
     {
-        $customerTypes = CustomerType::query()
-            ->orderBy('id')
-            ->get()
-            ->map(fn (CustomerType $customerType) => [
-                'id' => $customerType->id,
-                'name' => $customerType->name,
-            ]);
-
         return Inertia::render('meters/create', [
-            'customerTypes' => $customerTypes,
+            'customerTypes' => $this->meterService->customerTypeOptions(),
         ]);
     }
 

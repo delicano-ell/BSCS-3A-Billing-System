@@ -4,7 +4,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { useRole } from '@/hooks/use-role';
 import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/react';
-import { CalendarDays, CreditCard, FileText, Gauge, LayoutGrid, Users } from 'lucide-react';
+import { CalendarDays, CreditCard, FileText, Gauge, LayoutGrid, Settings2, Users } from 'lucide-react';
 import AppLogo from './app-logo';
 
 const mainNavItems: NavItem[] = [
@@ -37,7 +37,9 @@ const mainNavItems: NavItem[] = [
 
 export function AppSidebar() {
     const { isAdmin } = useRole();
-    const navItems = isAdmin ? [...mainNavItems, { title: 'Users', url: '/users', icon: Users }] : mainNavItems;
+    const navItems = isAdmin
+        ? [...mainNavItems, { title: 'Users', url: '/users', icon: Users }, { title: 'Billing Setup', url: '/billing-setup', icon: Settings2 }]
+        : mainNavItems;
 
     return (
         <Sidebar collapsible="icon" variant="inset">
@@ -45,7 +47,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
-                            <Link href="/dashboard" prefetch>
+                            <Link href="/dashboard">
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>

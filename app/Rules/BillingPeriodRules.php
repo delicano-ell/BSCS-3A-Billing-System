@@ -9,12 +9,12 @@ use DateTimeImmutable;
 class BillingPeriodRules
 {
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     public static function create(array $data): array
     {
-        $minDate = DateLimits::min();
-        $maxDate = DateLimits::max();
+        $minDate = DateLimits::today();
+        $maxDate = DateLimits::endOfNextMonth();
         $maxDays = (int) config('billing.billing_period_max_days');
 
         return [
@@ -68,12 +68,12 @@ class BillingPeriodRules
     public static function messages(): array
     {
         return [
-            'period_start.after_or_equal' => 'The start date must be within 10 years of today.',
-            'period_start.before_or_equal' => 'The start date must be within 10 years of today.',
-            'period_end.after_or_equal' => 'The end date must be on or after the start date and within 10 years of today.',
-            'period_end.before_or_equal' => 'The end date must be within 10 years of today.',
-            'due_date.after_or_equal' => 'The due date must be on or after the period end and within 10 years of today.',
-            'due_date.before_or_equal' => 'The due date must be within 10 years of today.',
+            'period_start.after_or_equal' => 'The start date cannot be before today.',
+            'period_start.before_or_equal' => 'The start date cannot be later than the end of next month.',
+            'period_end.after_or_equal' => 'The end date must be on or after the period start and cannot be before today.',
+            'period_end.before_or_equal' => 'The end date cannot be later than the end of next month.',
+            'due_date.after_or_equal' => 'The due date must be on or after the period end and cannot be before today.',
+            'due_date.before_or_equal' => 'The due date cannot be later than the end of next month.',
         ];
     }
 }
