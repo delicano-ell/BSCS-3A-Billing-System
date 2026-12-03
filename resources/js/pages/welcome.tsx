@@ -1,6 +1,6 @@
 import { type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { FileText, Gauge, Menu, Rocket, ShieldCheck, Users, Wallet, X, Zap } from 'lucide-react';
+import { CheckCircle2, FileText, Gauge, Menu, Rocket, ShieldCheck, Users, Wallet, X, Zap } from 'lucide-react';
 import { useState } from 'react';
 
 type WelcomePage = SharedData & { page: 'home' | 'about' };
@@ -25,6 +25,31 @@ const features = [
         icon: Wallet,
         title: 'Payment Monitoring',
         description: 'Track payments, balances, and collections in real-time with accurate reports.',
+    },
+];
+
+const team = [
+    {
+        name: 'Elizar D. Delicano Jr.',
+        role: 'Research, Academic Writing & Technical Documentation',
+        photo: '/images/team/elizar-delicano.jpg',
+        contributions: [
+            'Researched how electricity billing works to write the requirements and the system design.',
+            'Wrote most of the project documentation, from the introduction to the conclusion.',
+            'Prepared the test cases and the error log entries that record the problems found and how they were fixed.',
+        ],
+    },
+    {
+        name: 'Franz Ian M. Villa',
+        role: 'Programmer & Software Developer',
+        photo: '/images/team/franz-villa.jpg',
+        contributions: [
+            'Built the admin and staff dashboards, including the billed-vs-collected and consumption charts.',
+            'Moved the list queries and search cleaning into services, as required.',
+            'Fixed the phone layout so every page fits the screen, and added the sliding table buttons.',
+            'Wrote and maintained the automated tests, and fixed the build and test errors.',
+            'Reviewed and corrected the project documentation.',
+        ],
     },
 ];
 
@@ -213,6 +238,48 @@ export default function Welcome() {
                                                     <h3 className="font-semibold">{title}</h3>
                                                     <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
                                                 </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </section>
+
+                            <section className="bg-[#f3f6fc] px-5 py-14 sm:px-8 lg:px-[61px]">
+                                <div className="mx-auto max-w-5xl">
+                                    <div className="text-center">
+                                        <h2 className="text-2xl font-bold sm:text-3xl">Meet the team</h2>
+                                        <p className="mx-auto mt-2 max-w-2xl text-slate-600">
+                                            E-Billing was built by two BSCS 3A students of Colegio de Sta. Ana de Victorias for the Software Engineering
+                                            course.
+                                        </p>
+                                    </div>
+                                    <ul className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+                                        {team.map((member) => (
+                                            <li
+                                                key={member.name}
+                                                className="flex flex-col items-center rounded-lg border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8"
+                                            >
+                                                <img
+                                                    src={member.photo}
+                                                    alt={`Photo of ${member.name}`}
+                                                    width={176}
+                                                    height={176}
+                                                    loading="lazy"
+                                                    className="size-40 rounded-full object-cover ring-4 ring-[#edf3ff] sm:size-44"
+                                                />
+                                                <h3 className="mt-5 text-xl font-bold">{member.name}</h3>
+                                                <p className="mt-1 font-semibold text-[#0038b8]">{member.role}</p>
+                                                <p className="mt-5 self-start text-sm font-semibold tracking-wide text-slate-500 uppercase">
+                                                    Contributions
+                                                </p>
+                                                <ul className="mt-3 space-y-2.5 text-left">
+                                                    {member.contributions.map((point) => (
+                                                        <li key={point} className="flex gap-3 text-sm leading-6 text-slate-600">
+                                                            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#0038b8]" aria-hidden="true" />
+                                                            <span>{point}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
                                             </li>
                                         ))}
                                     </ul>
