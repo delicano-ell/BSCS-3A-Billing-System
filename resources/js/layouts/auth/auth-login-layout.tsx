@@ -11,7 +11,7 @@ const highlights = ['Customer management', 'Meter readings', 'Bill generation', 
 
 export default function AuthLoginLayout({ children, title, description }: Props) {
     return (
-        <div className="grid min-h-svh bg-white text-[#07103a] lg:grid-cols-2">
+        <div className="grid min-h-svh bg-white text-[#07103a] lg:grid-cols-[45%_55%]">
             {/* Left: brand panel */}
             <aside className="hidden flex-col justify-between gap-10 bg-[#052a8f] p-12 text-white lg:flex xl:p-16">
                 <Link href={route('home')} className="flex items-center gap-3 self-start">

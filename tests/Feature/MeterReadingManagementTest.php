@@ -152,6 +152,32 @@ class MeterReadingManagementTest extends TestCase
         $this->assertSame('5.00', $secondReading->consumption_kwh);
     }
 
+    public function test_first_reading_date_must_match_the_meter_installation_date(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $meter = $this->createMeter();
+
+        $this->from(route('meter-readings.create'))
+            ->post(route('meter-readings.store'), [
+                'meter_id' => $meter->id,
+                'current_reading' => '10.00',
+                'reading_date' => now()->addDay()->toDateString(),
+            ])
+            ->assertRedirect(route('meter-readings.create'))
+            ->assertSessionHasErrors('reading_date');
+
+        $this->assertSame(0, MeterReading::query()->where('meter_id', $meter->id)->count());
+
+        $this->post(route('meter-readings.store'), [
+            'meter_id' => $meter->id,
+            'current_reading' => '10.00',
+            'reading_date' => $meter->installed_at->toDateString(),
+        ])->assertRedirect(route('meter-readings.index'));
+
+        $firstReading = MeterReading::query()->where('meter_id', $meter->id)->firstOrFail();
+        $this->assertSame($meter->installed_at->toDateString(), $firstReading->reading_date->toDateString());
+    }
+
     public function test_create_form_shows_the_meter_latest_reading(): void
     {
         $this->actingAs(User::factory()->create());
@@ -168,7 +194,10 @@ class MeterReadingManagementTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('meter-readings/create')
-                ->where('meters.0.last_reading', '40.00'));
+                ->where('meters.0.last_reading', '40.00')
+                ->where('meters.0.installed_at', now()->toDateString())
+                ->where('meters.0.has_readings', true)
+                ->where('meters.0.first_reading_date', null));
     }
 
     public function test_current_reading_cannot_be_lower_than_the_previous_reading(): void
@@ -211,6 +240,13 @@ class MeterReadingManagementTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         $meter = $this->createMeter();
+        MeterReading::create([
+            'meter_id' => $meter->id,
+            'previous_reading' => 0,
+            'current_reading' => 1,
+            'consumption_kwh' => 1,
+            'reading_date' => now()->toDateString(),
+        ]);
 
         foreach ([now()->subDay(), now()->addMonthNoOverflow()->endOfMonth()->addDay()] as $date) {
             $this->from(route('meter-readings.create'))
@@ -223,7 +259,7 @@ class MeterReadingManagementTest extends TestCase
                 ->assertSessionHasErrors('reading_date');
         }
 
-        $this->assertSame(0, MeterReading::query()->where('meter_id', $meter->id)->count());
+        $this->assertSame(1, MeterReading::query()->where('meter_id', $meter->id)->count());
     }
 
     public function test_negative_or_non_numeric_meter_readings_are_rejected(): void

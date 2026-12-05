@@ -7,10 +7,16 @@ import AppLayout from '@/layouts/app-layout';
 import { dateRangeFromTodayThroughNextMonth } from '@/lib/date-limits';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { CalendarDays } from 'lucide-react';
-import { useRef, type FormEventHandler } from 'react';
+import type { FormEventHandler } from 'react';
 
-type MeterOption = { id: number; label: string; last_reading: string };
+type MeterOption = {
+    id: number;
+    label: string;
+    last_reading: string;
+    installed_at: string;
+    has_readings: boolean;
+    first_reading_date: string | null;
+};
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Meter Readings', href: '/meter-readings' },
@@ -30,24 +36,17 @@ export default function Create({
 }) {
     const { isAdmin } = useRole();
     const dateRange = dateRangeFromTodayThroughNextMonth();
-    const readingDateInput = useRef<HTMLInputElement>(null);
     const { errors: pageErrors } = usePage<{ errors: Record<string, string> }>().props;
+    const initialMeter = meters.find((meter) => meter.id === selectedMeterId);
     const { data, setData, post, processing, errors } = useForm({
         meter_id: selectedMeterId ? String(selectedMeterId) : '',
         task_id: selectedTaskId ? String(selectedTaskId) : '',
         current_reading: '',
-        reading_date: dateRange.max,
+        reading_date: initialMeter?.first_reading_date ?? dateRange.max,
     });
 
     const selectedMeter = meters.find((meter) => String(meter.id) === data.meter_id);
-
-    const openDatePicker = (input: HTMLInputElement | null) => {
-        if (input && typeof input.showPicker === 'function') {
-            input.showPicker();
-        } else {
-            input?.focus();
-        }
-    };
+    const firstReadingDate = selectedMeter?.first_reading_date ?? null;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -84,7 +83,15 @@ export default function Create({
                         <select
                             id="meter_id"
                             value={data.meter_id}
-                            onChange={(e) => setData('meter_id', e.target.value)}
+                            onChange={(event) => {
+                                const meterId = event.target.value;
+                                const meter = meters.find((option) => String(option.id) === meterId);
+                                setData({
+                                    ...data,
+                                    meter_id: meterId,
+                                    reading_date: meter?.first_reading_date ?? dateRange.max,
+                                });
+                            }}
                             className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
                         >
                             <option value="">Select a meter…</option>
@@ -125,28 +132,17 @@ export default function Create({
 
                 <div className="space-y-1">
                     <Label htmlFor="reading_date">Reading date</Label>
-                    <div className="relative">
-                        <Input
-                            ref={readingDateInput}
-                            id="reading_date"
-                            type="date"
-                            min={dateRange.min}
-                            max={dateRange.max}
-                            value={data.reading_date}
-                            onChange={(e) => setData('reading_date', e.target.value)}
-                            className="pr-10"
-                        />
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Choose reading date"
-                            className="text-muted-foreground absolute top-1/2 right-1 -translate-y-1/2"
-                            onClick={() => openDatePicker(readingDateInput.current)}
-                        >
-                            <CalendarDays aria-hidden="true" />
-                        </Button>
-                    </div>
+                    <Input
+                        id="reading_date"
+                        type="date"
+                        min={firstReadingDate ?? dateRange.min}
+                        max={firstReadingDate ?? dateRange.max}
+                        value={data.reading_date}
+                        onChange={(e) => setData('reading_date', e.target.value)}
+                    />
+                    {firstReadingDate && (
+                        <p className="text-muted-foreground text-sm">The first reading date must match the meter installation date.</p>
+                    )}
                     <InputError message={errors.reading_date} />
                 </div>
 

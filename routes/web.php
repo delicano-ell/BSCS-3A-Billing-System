@@ -41,7 +41,7 @@ Route::middleware(['auth'])->group(function () {
         ->name('payments.receipt');
 
     Route::middleware('role:admin')->group(function () {
-        Route::resource('users', UserController::class);
+        Route::resource('users', UserController::class)->except(['show']);
         Route::resource('billing-setup', BillingSetupController::class)
             ->only(['index', 'store']);
         Route::put('billing-setup/customer-types/{customerType}', [BillingSetupController::class, 'updateCustomerType'])

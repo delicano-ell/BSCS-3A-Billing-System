@@ -59,7 +59,7 @@ class MeterReadingService
     }
 
     /**
-     * @return array{meters: array<int, array{id: int, label: string, last_reading: mixed}>, selectedMeterId: int|null, selectedTaskId: int|null}
+     * @return array{meters: array<int, array{id: int, label: string, last_reading: mixed, installed_at: string, has_readings: bool, first_reading_date: string|null}>, selectedMeterId: int|null, selectedTaskId: int|null}
      */
     public function createFormData(mixed $meterId, mixed $taskId = null): array
     {
@@ -72,11 +72,21 @@ class MeterReadingService
                 ->limit(1)])
             ->orderBy('meter_number')
             ->get()
-            ->map(fn (Meter $meter): array => [
-                'id' => $meter->id,
-                'label' => $meter->meter_number.' — '.$meter->premise->customer->full_name,
-                'last_reading' => $meter->meterReadings->first()?->current_reading ?? '0.00',
-            ])
+            ->map(function (Meter $meter): array {
+                $installedAt = $meter->installed_at->toDateString();
+                $hasReadings = $meter->meterReadings->isNotEmpty();
+
+                return [
+                    'id' => $meter->id,
+                    'label' => $meter->meter_number.' — '.$meter->premise->customer->full_name,
+                    'last_reading' => $meter->meterReadings->first()?->current_reading ?? '0.00',
+                    'installed_at' => $installedAt,
+                    'has_readings' => $hasReadings,
+                    'first_reading_date' => ! $hasReadings && $installedAt >= now()->toDateString()
+                        ? $installedAt
+                        : null,
+                ];
+            })
             ->all();
 
         $cleanMeterId = filter_var(InputCleaner::collapseWhitespace($meterId), FILTER_VALIDATE_INT);
@@ -144,7 +154,28 @@ class MeterReadingService
                 ->first();
             $readingDate = Carbon::parse($validated['reading_date'])->toDateString();
 
-            if ($latestReading && $readingDate < $latestReading->reading_date->toDateString()) {
+            $installationDate = $meter->installed_at->toDateString();
+            $requiresInstallationDate = $latestReading === null && $installationDate >= now()->toDateString();
+
+            if ($requiresInstallationDate && $readingDate !== $installationDate) {
+                throw ValidationException::withMessages([
+                    'reading_date' => 'The first reading date must match the meter installation date ('
+                        .$installationDate.').',
+                ]);
+            }
+
+            if (! $requiresInstallationDate) {
+                Validator::make(['reading_date' => $readingDate], [
+                    'reading_date' => [
+                        'required',
+                        'date_format:Y-m-d',
+                        'after_or_equal:today',
+                        'before_or_equal:'.DateLimits::endOfNextMonth(),
+                    ],
+                ], MeterReadingRules::messages())->validate();
+            }
+
+            if ($latestReading !== null && $readingDate < $latestReading->reading_date->toDateString()) {
                 throw ValidationException::withMessages([
                     'reading_date' => 'The reading date cannot be earlier than the meter’s latest reading date ('
                         .$latestReading->reading_date->toDateString().').',

@@ -2,7 +2,6 @@
 
 namespace App\Rules;
 
-use App\Support\DateLimits;
 use Illuminate\Validation\Rule;
 
 class MeterReadingRules
@@ -18,13 +17,7 @@ class MeterReadingRules
             ],
             'task_id' => ['nullable', 'integer', Rule::exists('meter_reading_tasks', 'id')],
             'current_reading' => ['required', 'numeric', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/', 'min:0', 'max:99999999.99'],
-            'reading_date' => [
-                'required',
-                'date_format:Y-m-d',
-                'max:10',
-                'after_or_equal:today',
-                'before_or_equal:'.DateLimits::endOfNextMonth(),
-            ],
+            'reading_date' => ['required', 'date_format:Y-m-d', 'max:10'],
         ];
     }
 

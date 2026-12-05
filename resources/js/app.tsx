@@ -1,6 +1,6 @@
 import '../css/app.css';
 
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { route as routeFn } from 'ziggy-js';
@@ -11,10 +11,11 @@ declare global {
 }
 
 const appName = import.meta.env.VITE_APP_NAME || 'Electrical Billing System';
+const pages = import.meta.glob<{ default: ResolvedComponent }>('./pages/**/*.tsx');
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
-    resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
+    resolve: (name) => resolvePageComponent<{ default: ResolvedComponent }>(`./pages/${name}.tsx`, pages).then((page) => page.default),
     setup({ el, App, props }) {
         const root = createRoot(el);
 

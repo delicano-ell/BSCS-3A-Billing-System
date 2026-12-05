@@ -58,6 +58,11 @@ class MeterReadingServiceTest extends TestCase
         Carbon::setTestNow('2026-11-12 12:00:00');
         $meter = $this->createMeter();
         $service = app(MeterReadingService::class);
+        $service->record([
+            'meter_id' => $meter->id,
+            'current_reading' => '4.00',
+            'reading_date' => $meter->installed_at->toDateString(),
+        ]);
 
         $nextMonthReading = $service->record([
             'meter_id' => $meter->id,

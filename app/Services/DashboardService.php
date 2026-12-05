@@ -29,13 +29,28 @@ class DashboardService
             ->selectRaw('COUNT(*) as payment_count, COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) as total_cents')
             ->first();
 
-        $bills = Bill::query()
+        $unpaidBills = Bill::query()
             ->with(['customer', 'billingPeriod', 'billItems', 'payments', 'currentReading'])
+            ->whereRaw('
+                (SELECT COALESCE(SUM(CAST(ROUND(bill_items.amount * 100) AS INTEGER)), 0)
+                    FROM bill_items WHERE bill_items.bill_id = bills.id)
+                >
+                (SELECT COALESCE(SUM(CAST(ROUND(payments.amount * 100) AS INTEGER)), 0)
+                    FROM payments WHERE payments.bill_id = bills.id)
+            ')
             ->get();
 
-        $unpaidBills = $bills
-            ->filter(fn (Bill $bill): bool => $this->balanceInCents($bill) > 0)
+        $meterIdsWithUnpaidBills = $unpaidBills
+            ->map(fn (Bill $bill): ?int => $bill->currentReading?->meter_id)
+            ->filter()
+            ->unique()
             ->values();
+        $billsForUnpaidMeters = $meterIdsWithUnpaidBills->isEmpty()
+            ? $unpaidBills
+            : Bill::query()
+                ->whereHas('currentReading', fn (Builder $query) => $query->whereIn('meter_id', $meterIdsWithUnpaidBills))
+                ->with(['currentReading', 'billingPeriod', 'billItems', 'payments'])
+                ->get();
 
         $today = today()->toDateString();
         $dueSoonEnd = today()->copy()->addDays(3)->toDateString();
@@ -69,8 +84,8 @@ class DashboardService
             ->values()
             ->all();
 
-        $disconnectedMeterIds = Meter::disconnectedIdsFromBills($bills);
-        $feeDueByMeter = Bill::reconnectionFeeDueForMeters($bills);
+        $disconnectedMeterIds = Meter::disconnectedIdsFromBills($billsForUnpaidMeters);
+        $feeDueByMeter = Bill::reconnectionFeeDueForMeters($billsForUnpaidMeters);
         $balanceCentsByMeter = $unpaidBills
             ->groupBy(fn (Bill $bill): ?int => $bill->currentReading?->meter_id)
             ->map(fn ($meterBills): int => $meterBills->sum(fn (Bill $bill): int => $this->balanceInCents($bill)));
