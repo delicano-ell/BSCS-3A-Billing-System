@@ -24,8 +24,10 @@ class MeterCreationTest extends TestCase
         $this->get('/meters/create')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('meters/create')
-                ->where('customerTypes.0.name', 'Residential'));
+                ->component('meter-readings/index')
+                ->where('createMeterForm.customerTypes.0.name', 'Residential')
+                ->where('createMeterForm.meterNumber', 'MTR-000001')
+                ->where('showCreateMeterDialog', true));
 
         $this->post('/meters', [
             'full_name' => 'Test Customer',
@@ -64,13 +66,13 @@ class MeterCreationTest extends TestCase
         $this->get(route('meter-readings.create', ['meter_id' => $meterId]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('meter-readings/create')
-                ->where('selectedMeterId', $meterId)
+                ->component('meter-readings/index')
+                ->where('createForm.selectedMeterId', $meterId)
                 ->where('success', 'Meter created: MTR-000001. Customer account number: ACC-000001')
-                ->where('meters.0.label', 'MTR-000001 — Test Customer')
-                ->where('meters.0.installed_at', now()->toDateString())
-                ->where('meters.0.has_readings', false)
-                ->where('meters.0.first_reading_date', now()->toDateString()));
+                ->where('createForm.meters.0.label', 'MTR-000001 — Test Customer')
+                ->where('createForm.meters.0.installed_at', now()->toDateString())
+                ->where('createForm.meters.0.has_readings', false)
+                ->where('createForm.meters.0.first_reading_date', now()->toDateString()));
 
         $this->post('/meter-readings', [
             'meter_id' => $meterId,

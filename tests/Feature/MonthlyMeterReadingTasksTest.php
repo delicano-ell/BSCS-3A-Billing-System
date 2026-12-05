@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
+use App\Models\CustomerType;
 use App\Models\Meter;
 use App\Models\MeterReading;
 use App\Models\MeterReadingTask;
-use App\Models\Customer;
-use App\Models\CustomerType;
 use App\Models\Premise;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,8 +54,8 @@ class MonthlyMeterReadingTasksTest extends TestCase
         ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('meter-readings/create')
-                ->where('selectedTaskId', $task->id));
+                ->component('meter-readings/index')
+                ->where('createForm.selectedTaskId', $task->id));
 
         $this->post(route('meter-readings.store'), [
             'meter_id' => $meter->id,
@@ -73,7 +73,7 @@ class MonthlyMeterReadingTasksTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $attributes
+     * @param  array<string, mixed>  $attributes
      */
     private function createMeter(array $attributes = []): Meter
     {

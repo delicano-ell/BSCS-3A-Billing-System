@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MeterReadingController extends Controller
 {
@@ -17,17 +18,37 @@ class MeterReadingController extends Controller
 
     public function index(Request $request): Response
     {
-        return Inertia::render('meter-readings/index', $this->meterReadingService->list($request->query('search')) + [
+        return Inertia::render('meter-readings/index', $this->meterReadingService->list(
+            $request->query('search'),
+            $request->query('status'),
+        ) + [
             'success' => session('success'),
         ]);
     }
 
+    public function export(Request $request): StreamedResponse
+    {
+        return response()->streamDownload(
+            fn () => $this->meterReadingService->writeCsv(
+                $request->query('search'),
+                $request->query('status'),
+            ),
+            'meter-readings.csv',
+            ['Content-Type' => 'text/csv; charset=UTF-8'],
+        );
+    }
+
     public function create(Request $request): Response
     {
-        return Inertia::render('meter-readings/create', $this->meterReadingService->createFormData(
-            $request->query('meter_id'),
-            $request->query('task_id'),
+        return Inertia::render('meter-readings/index', $this->meterReadingService->list(
+            $request->query('search'),
+            $request->query('status'),
         ) + [
+            'createForm' => $this->meterReadingService->createFormData(
+                $request->query('meter_id'),
+                $request->query('task_id'),
+            ),
+            'showCreateDialog' => true,
             'success' => session('success'),
         ]);
     }

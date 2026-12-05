@@ -9,28 +9,28 @@ use App\Models\MeterReadingTask;
 use App\Rules\MeterReadingRules;
 use App\Support\DateLimits;
 use App\Support\InputCleaner;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class MeterReadingService
 {
     public function __construct(private readonly BillingService $billingService) {}
 
     /**
-     * @return array{readings: LengthAwarePaginator, pendingReadings: array<int, array{id: int, meter_id: int, meter_number: string, customer_name: string, reading_month: string}>, search: string}
+     * @return array{readings: LengthAwarePaginator, pendingReadings: array<int, array{id: int, meter_id: int, meter_number: string, customer_name: string, reading_month: string}>, search: string, status: string, stats: array{totalKwh: float|int, unbilledCount: int, billedCount: int}}
      */
-    public function list(mixed $search = null): array
+    public function list(mixed $search = null, mixed $status = 'all'): array
     {
         $term = $this->cleanSearch($search);
-        $readings = MeterReading::query()
-            ->with('meter.premise.customer')
-            ->search($term)
-            ->orderByDesc('reading_date')
-            ->orderByDesc('id')
+        $status = $this->cleanStatus($status);
+        $readings = $this->readingsQuery($term, $status)
             ->paginate($this->itemsPerPage())
             ->withQueryString();
         $pageFlags = $this->pageFlags($readings->getCollection());
@@ -55,7 +55,49 @@ class MeterReadingService
                 ])
                 ->all(),
             'search' => $term,
+            'status' => $status,
+            'stats' => [
+                'totalKwh' => MeterReading::query()->sum('consumption_kwh') ?? 0,
+                'unbilledCount' => MeterReading::query()
+                    ->whereNotIn('meter_readings.id', $this->billedReadingIds())
+                    ->count(),
+                'billedCount' => MeterReading::query()
+                    ->whereIn('meter_readings.id', $this->billedReadingIds())
+                    ->count(),
+            ],
         ];
+    }
+
+    public function writeCsv(mixed $search = null, mixed $status = 'all'): void
+    {
+        $stream = fopen('php://output', 'wb');
+
+        if ($stream === false) {
+            throw new RuntimeException('Unable to open the CSV output stream.');
+        }
+
+        try {
+            $this->writeCsvRow($stream, ['Date', 'Meter', 'Customer', 'Previous', 'Current', 'kWh used', 'Status']);
+
+            $this->readingsQuery($this->cleanSearch($search), $this->cleanStatus($status))
+                ->chunk(500, function (Collection $readings) use ($stream): void {
+                    $billedReadingIds = $this->billedReadingIdsFor($readings);
+
+                    foreach ($readings as $reading) {
+                        $this->writeCsvRow($stream, [
+                            $reading->reading_date->toDateString(),
+                            $reading->meter->meter_number,
+                            $reading->meter->premise->customer->full_name,
+                            $reading->previous_reading,
+                            $reading->current_reading,
+                            $reading->consumption_kwh,
+                            in_array($reading->id, $billedReadingIds, true) ? 'Billed' : 'Unbilled',
+                        ]);
+                    }
+                });
+        } finally {
+            fclose($stream);
+        }
     }
 
     /**
@@ -319,21 +361,7 @@ class MeterReadingService
      */
     public function pageFlags(Collection $readings): array
     {
-        $readingIds = $readings->modelKeys();
-        $billedReadingIds = Bill::query()
-            ->whereIn('meter_reading_id', $readingIds)
-            ->orWhereIn('previous_reading_id', $readingIds)
-            ->orWhereIn('current_reading_id', $readingIds)
-            ->get(['meter_reading_id', 'previous_reading_id', 'current_reading_id'])
-            ->flatMap(fn (Bill $bill) => [
-                $bill->meter_reading_id,
-                $bill->previous_reading_id,
-                $bill->current_reading_id,
-            ])
-            ->unique()
-            ->map(fn ($id): int => (int) $id)
-            ->values()
-            ->all();
+        $billedReadingIds = $this->billedReadingIdsFor($readings);
 
         $meterIds = $readings->pluck('meter_id')->unique()->values();
         $meterBills = Bill::query()
@@ -345,6 +373,60 @@ class MeterReadingService
             'billed_reading_ids' => $billedReadingIds,
             'disconnected_meter_ids' => Meter::disconnectedIdsFromBills($meterBills),
         ];
+    }
+
+    private function readingsQuery(string $search, string $status): Builder
+    {
+        return MeterReading::query()
+            ->with('meter.premise.customer')
+            ->search($search)
+            ->when($status === 'billed', fn (Builder $query) => $query
+                ->whereIn('meter_readings.id', $this->billedReadingIds()))
+            ->when($status === 'unbilled', fn (Builder $query) => $query
+                ->whereNotIn('meter_readings.id', $this->billedReadingIds()))
+            ->orderByDesc('reading_date')
+            ->orderByDesc('id');
+    }
+
+    private function billedReadingIds(): QueryBuilder
+    {
+        return DB::table('bills')
+            ->select('meter_reading_id')
+            ->whereNotNull('meter_reading_id')
+            ->union(
+                DB::table('bills')
+                    ->select('previous_reading_id')
+                    ->whereNotNull('previous_reading_id'),
+            )
+            ->union(
+                DB::table('bills')
+                    ->select('current_reading_id')
+                    ->whereNotNull('current_reading_id'),
+            );
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function billedReadingIdsFor(Collection $readings): array
+    {
+        $readingIds = $readings->modelKeys();
+
+        return Bill::query()
+            ->whereIn('meter_reading_id', $readingIds)
+            ->orWhereIn('previous_reading_id', $readingIds)
+            ->orWhereIn('current_reading_id', $readingIds)
+            ->get(['meter_reading_id', 'previous_reading_id', 'current_reading_id'])
+            ->flatMap(fn (Bill $bill) => [
+                $bill->meter_reading_id,
+                $bill->previous_reading_id,
+                $bill->current_reading_id,
+            ])
+            ->filter(fn ($id): bool => $id !== null)
+            ->unique()
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
     }
 
     private function readingInCents(string $reading): int
@@ -361,7 +443,7 @@ class MeterReadingService
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function cleanInput(array $data): array
@@ -426,5 +508,23 @@ class MeterReadingService
         }
 
         return mb_substr(InputCleaner::text($search), 0, 100);
+    }
+
+    private function cleanStatus(mixed $status): string
+    {
+        return is_string($status) && in_array($status, ['unbilled', 'billed'], true)
+            ? $status
+            : 'all';
+    }
+
+    /**
+     * @param  resource  $stream
+     * @param  array<int, string|int|float|null>  $row
+     */
+    private function writeCsvRow($stream, array $row): void
+    {
+        if (fputcsv($stream, $row, ',', '"', '') === false) {
+            throw new RuntimeException('Unable to write a meter readings CSV row.');
+        }
     }
 }

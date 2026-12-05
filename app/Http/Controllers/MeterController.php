@@ -5,14 +5,19 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreMeterRequest;
 use App\Http\Requests\UpdateMeterRequest;
 use App\Models\Meter;
-use Illuminate\Http\RedirectResponse;
+use App\Services\MeterReadingService;
 use App\Services\MeterService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class MeterController extends Controller
 {
-    public function __construct(private readonly MeterService $meterService) {}
+    public function __construct(
+        private readonly MeterService $meterService,
+        private readonly MeterReadingService $meterReadingService,
+    ) {}
 
     public function edit(Meter $meter): Response
     {
@@ -29,10 +34,18 @@ class MeterController extends Controller
             ->with('success', 'Meter and customer details updated successfully.');
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('meters/create', [
-            'customerTypes' => $this->meterService->customerTypeOptions(),
+        return Inertia::render('meter-readings/index', $this->meterReadingService->list(
+            $request->query('search'),
+            $request->query('status'),
+        ) + [
+            'createMeterForm' => [
+                'customerTypes' => $this->meterService->customerTypeOptions(),
+                'meterNumber' => Meter::nextMeterNumber(),
+            ],
+            'showCreateMeterDialog' => true,
+            'success' => session('success'),
         ]);
     }
 

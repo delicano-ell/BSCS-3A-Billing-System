@@ -21,6 +21,8 @@ Route::get('/about', function () {
 
 Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('meter-readings/export', [MeterReadingController::class, 'export'])
+        ->name('meter-readings.export');
 
     Route::resource('meter-readings', MeterReadingController::class)
         ->only(['index', 'create', 'store']);

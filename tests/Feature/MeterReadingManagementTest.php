@@ -193,11 +193,12 @@ class MeterReadingManagementTest extends TestCase
         $this->get(route('meter-readings.create', ['meter_id' => $reading->meter_id]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('meter-readings/create')
-                ->where('meters.0.last_reading', '40.00')
-                ->where('meters.0.installed_at', now()->toDateString())
-                ->where('meters.0.has_readings', true)
-                ->where('meters.0.first_reading_date', null));
+                ->component('meter-readings/index')
+                ->where('showCreateDialog', true)
+                ->where('createForm.meters.0.last_reading', '40.00')
+                ->where('createForm.meters.0.installed_at', now()->toDateString())
+                ->where('createForm.meters.0.has_readings', true)
+                ->where('createForm.meters.0.first_reading_date', null));
     }
 
     public function test_current_reading_cannot_be_lower_than_the_previous_reading(): void
@@ -327,6 +328,44 @@ class MeterReadingManagementTest extends TestCase
                 ->where('readings.data.0.id', $reading->id));
     }
 
+    public function test_meter_readings_page_shows_summary_and_filters_by_billing_status(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $reading = $this->createReading();
+
+        $this->get(route('meter-readings.index', ['status' => 'unbilled']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('meter-readings/index')
+                ->where('status', 'unbilled')
+                ->where('stats.totalKwh', 20)
+                ->where('stats.unbilledCount', 1)
+                ->where('stats.billedCount', 0)
+                ->has('readings.data', 1)
+                ->where('readings.data.0.id', $reading->id));
+
+        $this->get(route('meter-readings.index', ['status' => 'billed']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('meter-readings/index')
+                ->where('status', 'billed')
+                ->has('readings.data', 0)
+                ->where('stats.unbilledCount', 1));
+    }
+
+    public function test_meter_readings_can_be_exported_as_filtered_csv(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->createReading();
+
+        $response = $this->get(route('meter-readings.export', ['status' => 'unbilled']));
+
+        $response->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+        $this->assertStringContainsString('Test Customer', $response->streamedContent());
+        $this->assertStringContainsString('Unbilled', $response->streamedContent());
+    }
+
     public function test_meter_reading_search_wildcards_are_matched_literally(): void
     {
         $this->actingAs(User::factory()->create());
@@ -415,6 +454,17 @@ class MeterReadingManagementTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('meter-readings/index')
+                ->where('readings.data.0.is_billed', true));
+
+        $this->get(route('meter-readings.index', ['status' => 'billed']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('meter-readings/index')
+                ->where('status', 'billed')
+                ->where('stats.totalKwh', 20)
+                ->where('stats.billedCount', 1)
+                ->where('stats.unbilledCount', 0)
+                ->has('readings.data', 1)
                 ->where('readings.data.0.is_billed', true));
 
         $this->get(route('meter-readings.edit', $reading))
