@@ -40,9 +40,10 @@ class BillingWorkflowTest extends TestCase
         $this->get(route('bills.create'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('bills/create')
-                ->has('periods', 1)
-                ->has('readings', 1));
+                ->component('bills/index')
+                ->where('showCreateDialog', true)
+                ->has('createForm.periods', 1)
+                ->has('createForm.readings', 1));
 
         $response = $this->post(route('bills.store'), [
             'billing_period_id' => $period->id,

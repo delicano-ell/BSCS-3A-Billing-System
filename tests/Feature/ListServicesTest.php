@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\CustomerType;
 use App\Models\Meter;
 use App\Models\MeterReading;
+use App\Models\PaymentMethod;
 use App\Models\Premise;
 use App\Models\RateSchedule;
 use App\Models\User;
@@ -45,22 +46,109 @@ class ListServicesTest extends TestCase
 
         $result = (new BillService())->list();
 
-        $this->assertSame(['bills', 'search'], array_keys($result));
+        $this->assertSame(['bills', 'search', 'status', 'stats'], array_keys($result));
         $this->assertSame('', $result['search']);
+        $this->assertSame('all', $result['status']);
         $this->assertCount(1, $result['bills']->items());
 
         $row = $result['bills']->items()[0];
         $this->assertSame(
-            ['id', 'customer_name', 'period', 'due_date', 'total', 'paid', 'balance', 'status', 'is_disconnected'],
+            [
+                'id',
+                'customer_name',
+                'meter_number',
+                'period',
+                'due_date',
+                'total',
+                'paid',
+                'balance',
+                'status',
+                'is_disconnected',
+                'receipt_payment_id',
+            ],
             array_keys($row),
         );
         $this->assertSame('Alpha Santos', $row['customer_name']);
+        $this->assertSame('MTR-0000001', $row['meter_number']);
         $this->assertSame('2026-11-01 — 2026-11-30', $row['period']);
         $this->assertSame('2026-12-05', $row['due_date']);
         $this->assertSame('100.00', $row['total']);
         $this->assertSame('0.00', $row['paid']);
         $this->assertSame('100.00', $row['balance']);
         $this->assertFalse($row['is_disconnected']);
+        $this->assertNull($row['receipt_payment_id']);
+        $this->assertSame([
+            'totalBilled' => '100.00',
+            'totalCollected' => '0.00',
+            'outstandingBalance' => '100.00',
+            'collectionRate' => '0.0',
+            'totalCount' => 1,
+            'paidCount' => 0,
+            'unpaidCount' => 1,
+            'overdueCount' => 0,
+        ], $result['stats']);
+    }
+
+    public function test_bill_summary_and_status_filters_use_full_balance_and_due_date(): void
+    {
+        $future = $this->createPeriod('2026-11-01', '2026-11-30', '2026-12-05');
+        $past = $this->createPeriod('2026-10-01', '2026-10-31', '2026-11-10');
+        $paidBill = $this->createBill('Paid Customer', '100.00', $future);
+        $this->createBill('Unpaid Customer', '50.00', $future);
+        $this->createBill('Overdue Customer', '75.00', $past);
+        $partiallyPaidBill = $this->createBill('Partial Customer', '100.00', $future);
+        $paymentMethod = PaymentMethod::firstOrCreate(['name' => 'Cash']);
+        $paidBill->payments()->create([
+            'payment_method_id' => $paymentMethod->id,
+            'amount' => '100.00',
+            'amount_tendered' => '100.00',
+            'change_amount' => '0.00',
+            'reference_no' => 'PAY-PAID-001',
+            'paid_at' => now(),
+        ]);
+        $partiallyPaidBill->payments()->create([
+            'payment_method_id' => $paymentMethod->id,
+            'amount' => '50.00',
+            'amount_tendered' => '50.00',
+            'change_amount' => '0.00',
+            'reference_no' => 'PAY-PARTIAL-001',
+            'paid_at' => now(),
+        ]);
+
+        $service = new BillService();
+        $all = $service->list();
+
+        $this->assertSame('325.00', $all['stats']['totalBilled']);
+        $this->assertSame('150.00', $all['stats']['totalCollected']);
+        $this->assertSame('175.00', $all['stats']['outstandingBalance']);
+        $this->assertSame('46.2', $all['stats']['collectionRate']);
+        $this->assertSame([4, 1, 2, 1], [
+            $all['stats']['totalCount'],
+            $all['stats']['paidCount'],
+            $all['stats']['unpaidCount'],
+            $all['stats']['overdueCount'],
+        ]);
+        $this->assertSame(['Paid Customer'], array_column($service->list(null, 'paid')['bills']->items(), 'customer_name'));
+        $this->assertEqualsCanonicalizing(
+            ['Unpaid Customer', 'Partial Customer'],
+            array_column($service->list(null, 'unpaid')['bills']->items(), 'customer_name'),
+        );
+        $this->assertSame(['Overdue Customer'], array_column($service->list(null, 'overdue')['bills']->items(), 'customer_name'));
+    }
+
+    public function test_bill_export_returns_filtered_csv(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $future = $this->createPeriod('2026-11-01', '2026-11-30', '2026-12-05');
+        $past = $this->createPeriod('2026-10-01', '2026-10-31', '2026-11-10');
+        $this->createBill('Unpaid Customer', '100.00', $future);
+        $this->createBill('Overdue Customer', '75.00', $past);
+
+        $response = $this->get(route('bills.export', ['status' => 'unpaid']));
+
+        $response->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
+        $this->assertStringContainsString('Unpaid Customer', $response->streamedContent());
+        $this->assertStringNotContainsString('Overdue Customer', $response->streamedContent());
     }
 
     public function test_bill_list_search_finds_by_customer_name_ignoring_case_and_spaces(): void
@@ -114,14 +202,39 @@ class ListServicesTest extends TestCase
         $this->createBill('Alpha Santos', '100.00', $latest);
         $this->createBill('Bravo Reyes', '50.00', $latest);
 
-        $items = (new BillingPeriodService())->list()->items();
+        $items = (new BillingPeriodService)->list()['periods']->items();
 
         $this->assertSame([$latest->id, $old->id], array_column($items, 'id'));
         $this->assertSame(
-            ['id', 'period_start', 'period_end', 'due_date', 'bills_count'],
+            ['id', 'period_start', 'period_end', 'due_date', 'cycle_duration_days', 'bills_count'],
             array_keys($items[0]),
         );
+        $this->assertSame([30, 30], array_column($items, 'cycle_duration_days'));
         $this->assertSame([2, 0], array_column($items, 'bills_count'));
+    }
+
+    public function test_billing_period_list_filters_by_bill_presence_and_searches_dates(): void
+    {
+        $withBills = $this->createPeriod('2026-11-01', '2026-11-30', '2026-12-05');
+        $empty = $this->createPeriod('2026-10-01', '2026-10-31', '2026-11-05');
+        $this->createBill('Alpha Santos', '100.00', $withBills);
+        $this->createBill('Bravo Reyes', '50.00', $withBills);
+
+        $service = new BillingPeriodService;
+        $all = $service->list();
+
+        $this->assertSame([
+            'totalPeriods' => 2,
+            'totalLinkedBills' => 2,
+            'withBillsCount' => 1,
+            'emptyCount' => 1,
+            'latestDueDate' => '2026-12-05',
+        ], $all['stats']);
+        $this->assertSame([$withBills->id], array_column($service->list(null, 'with_bills')['periods']->items(), 'id'));
+        $this->assertSame([$empty->id], array_column($service->list(null, 'empty')['periods']->items(), 'id'));
+        $searchResult = $service->list('2026-11-05');
+        $this->assertSame('2026-11-05', $searchResult['search']);
+        $this->assertSame([$empty->id], array_column($searchResult['periods']->items(), 'id'));
     }
 
     public function test_the_bills_and_billing_periods_pages_still_load(): void
@@ -141,6 +254,18 @@ class ListServicesTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('billing-periods/index')
+                ->has('periods.data', 1)
+                ->where('stats.totalPeriods', 1)
+                ->where('stats.totalLinkedBills', 1)
+                ->where('status', 'all'));
+
+        $this->get(route('billing-periods.create', ['search' => '2026-11', 'status' => 'with_bills']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('billing-periods/index')
+                ->where('showCreateDialog', true)
+                ->where('search', '2026-11')
+                ->where('status', 'with_bills')
                 ->has('periods.data', 1));
     }
 

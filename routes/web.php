@@ -27,6 +27,9 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('meter-readings', MeterReadingController::class)
         ->only(['index', 'create', 'store']);
 
+    Route::get('bills/export', [BillController::class, 'export'])
+        ->name('bills.export');
+
     Route::resource('bills', BillController::class)
         ->only(['index', 'create', 'store', 'show']);
 

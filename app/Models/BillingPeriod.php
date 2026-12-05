@@ -24,7 +24,7 @@ class BillingPeriod extends Model
     }
 
     /**
-     * @return array{id: int, period_start: string, period_end: string, due_date: string, bills_count: int}
+     * @return array{id: int, period_start: string, period_end: string, due_date: string, cycle_duration_days: int, bills_count: int}
      */
     public function toListItem(): array
     {
@@ -33,6 +33,7 @@ class BillingPeriod extends Model
             'period_start' => $this->period_start->toDateString(),
             'period_end' => $this->period_end->toDateString(),
             'due_date' => $this->due_date->toDateString(),
+            'cycle_duration_days' => (int) $this->period_start->diffInDays($this->period_end) + 1,
             'bills_count' => $this->bills_count,
         ];
     }

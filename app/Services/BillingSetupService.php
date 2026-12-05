@@ -19,10 +19,32 @@ class BillingSetupService
      */
     public function pageData(): array
     {
-        $rateScheduleCounts = RateSchedule::query()
-            ->selectRaw('customer_type, COUNT(*) AS aggregate')
-            ->groupBy('customer_type')
-            ->pluck('aggregate', 'customer_type');
+        $rateSchedules = RateSchedule::query()
+            ->with(['rateTiers' => fn ($query) => $query->orderBy('min_kwh')])
+            ->withCount('bills')
+            ->orderByDesc('effective_from')
+            ->get();
+        $rateScheduleCounts = $rateSchedules->countBy('customer_type');
+        $today = today()->toDateString();
+        $currentRateLabels = $rateSchedules
+            ->filter(fn (RateSchedule $schedule): bool => $schedule->effective_from->toDateString() <= $today
+                && ($schedule->effective_to === null || $schedule->effective_to->toDateString() >= $today))
+            ->unique('customer_type')
+            ->mapWithKeys(function (RateSchedule $schedule): array {
+                $tiers = $schedule->rateTiers;
+
+                if ($tiers->isEmpty()) {
+                    return [$schedule->customer_type => null];
+                }
+
+                if ($tiers->count() === 1 && $tiers->first()->max_kwh === null) {
+                    return [
+                        $schedule->customer_type => '₱'.number_format((float) $tiers->first()->rate_per_kwh, 2, '.', '').'/kWh',
+                    ];
+                }
+
+                return [$schedule->customer_type => 'Tiered rates'];
+            });
 
         return [
             'customerTypes' => CustomerType::query()
@@ -35,12 +57,9 @@ class BillingSetupService
                     'name' => $customerType->name,
                     'customers_count' => $customerType->customers_count,
                     'rate_schedules_count' => (int) $rateScheduleCounts->get($customerType->name, 0),
+                    'current_rate_label' => $currentRateLabels->get($customerType->name),
                 ]),
-            'rateSchedules' => RateSchedule::query()
-                ->with(['rateTiers' => fn ($query) => $query->orderBy('min_kwh')])
-                ->withCount('bills')
-                ->orderByDesc('effective_from')
-                ->get()
+            'rateSchedules' => $rateSchedules
                 ->map(fn (RateSchedule $schedule) => [
                     'id' => $schedule->id,
                     'customer_type' => $schedule->customer_type,

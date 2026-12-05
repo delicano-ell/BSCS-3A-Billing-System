@@ -14,20 +14,33 @@ use Illuminate\Validation\ValidationException;
 class UserService
 {
     /**
-     * @return array{users: LengthAwarePaginator, search: string}
+     * @return array{users: LengthAwarePaginator, search: string, role: string, stats: array{totalAccounts: int, administratorCount: int, staffCount: int}}
      */
-    public function list(mixed $search = null): array
+    public function list(mixed $search = null, mixed $role = 'all'): array
     {
         $term = $this->cleanSearch($search);
+        $role = $this->cleanRole($role);
+        $counts = DB::table('users')
+            ->selectRaw('COUNT(*) AS total_accounts')
+            ->selectRaw('SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) AS administrator_count', [User::ROLE_ADMIN])
+            ->selectRaw('SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) AS staff_count', [User::ROLE_STAFF])
+            ->first();
 
         return [
             'users' => User::query()
                 ->select(['id', 'name', 'email', 'role'])
                 ->search($term)
+                ->when($role !== 'all', fn ($query) => $query->where('role', $role))
                 ->orderBy('name')
                 ->paginate((int) config('billing.users_per_page'))
                 ->withQueryString(),
             'search' => $term,
+            'role' => $role,
+            'stats' => [
+                'totalAccounts' => (int) $counts->total_accounts,
+                'administratorCount' => (int) $counts->administrator_count,
+                'staffCount' => (int) $counts->staff_count,
+            ],
         ];
     }
 
@@ -40,7 +53,7 @@ class UserService
     }
 
     /**
-     * @param array{name: string, email: string} $data
+     * @param  array{name: string, email: string}  $data
      */
     public function updateProfile(User $user, array $data): void
     {
@@ -60,7 +73,7 @@ class UserService
     }
 
     /**
-     * @param array{name: string, email: string, password: string, role: string} $data
+     * @param  array{name: string, email: string, password: string, role: string}  $data
      */
     public function create(array $data): User
     {
@@ -78,7 +91,7 @@ class UserService
     }
 
     /**
-     * @param array{name: string, email: string, role: string, password?: string|null} $data
+     * @param  array{name: string, email: string, role: string, password?: string|null}  $data
      */
     public function update(User $user, array $data): void
     {
@@ -143,7 +156,7 @@ class UserService
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function cleanInput(array $data): array
@@ -170,5 +183,12 @@ class UserService
         }
 
         return mb_substr(InputCleaner::text($search), 0, 100);
+    }
+
+    private function cleanRole(mixed $role): string
+    {
+        return is_string($role) && in_array($role, ['all', User::ROLE_ADMIN, User::ROLE_STAFF], true)
+            ? $role
+            : 'all';
     }
 }

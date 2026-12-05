@@ -1,11 +1,13 @@
 import InputError from '@/components/input-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm, usePage } from '@inertiajs/react';
+import { Pencil } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 
@@ -14,6 +16,7 @@ type CustomerTypeOption = {
     name: string;
     customers_count: number;
     rate_schedules_count: number;
+    current_rate_label: string | null;
 };
 type Props = {
     customerTypes: CustomerTypeOption[];
@@ -60,8 +63,8 @@ export default function Index({ customerTypes, success }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Billing Setup" />
-            <div className="max-w-2xl space-y-6 p-4">
-                <h1 className="text-xl font-semibold">Billing Setup</h1>
+            <main className="max-w-3xl space-y-6 p-4 md:p-8">
+                <h1 className="text-2xl font-semibold tracking-tight">Billing Setup</h1>
 
                 {success && (
                     <Alert>
@@ -74,16 +77,18 @@ export default function Index({ customerTypes, success }: Props) {
                     </Alert>
                 )}
 
-                <section className="space-y-3">
-                    <div className="space-y-2">
-                        <Label>Customer types</Label>
+                <section aria-labelledby="customer-types-title" className="space-y-3">
+                    <div className="space-y-3">
+                        <h2 id="customer-types-title" className="text-sm font-semibold">
+                            Customer types
+                        </h2>
                         {customerTypes.length === 0 ? (
                             <p className="text-muted-foreground text-sm">No customer types yet.</p>
                         ) : (
-                            <div className="space-y-2">
+                            <div className="space-y-3">
                                 {customerTypes.map((customerType) => {
                                     return (
-                                        <div key={customerType.id} className="rounded-md border p-3">
+                                        <div key={customerType.id} className="bg-card rounded-xl border p-5">
                                             {editingCustomerTypeId === customerType.id ? (
                                                 <form onSubmit={submitCustomerTypeEdit} className="space-y-2">
                                                     <Label htmlFor={`edit-customer-type-${customerType.id}`}>Customer type name</Label>
@@ -112,22 +117,26 @@ export default function Index({ customerTypes, success }: Props) {
                                             ) : (
                                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                                     <div>
-                                                        <p className="font-medium">{customerType.name}</p>
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <p className="font-semibold">{customerType.name}</p>
+                                                            <Badge variant="secondary" className="rounded-md font-mono text-[10px] font-normal">
+                                                                {customerType.current_rate_label ?? 'No active rate'}
+                                                            </Badge>
+                                                        </div>
                                                         <p className="text-muted-foreground text-xs">
                                                             {customerType.customers_count} customers · {customerType.rate_schedules_count} rate
                                                             schedules
                                                         </p>
                                                     </div>
-                                                    <div className="flex gap-2">
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => beginEditingCustomerType(customerType)}
-                                                        >
-                                                            Edit
-                                                        </Button>
-                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => beginEditingCustomerType(customerType)}
+                                                    >
+                                                        <Pencil aria-hidden="true" />
+                                                        Edit
+                                                    </Button>
                                                 </div>
                                             )}
                                         </div>
@@ -138,7 +147,7 @@ export default function Index({ customerTypes, success }: Props) {
                     </div>
                     <p className="text-muted-foreground text-sm">These options are available when creating a customer and meter.</p>
                 </section>
-            </div>
+            </main>
         </AppLayout>
     );
 }

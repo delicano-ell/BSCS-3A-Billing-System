@@ -66,6 +66,43 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
     }
 
+    public function test_user_list_includes_role_summaries_and_opens_create_and_edit_dialogs(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $staff = User::factory()->create(['name' => 'Staff Operator']);
+        User::factory()->admin()->create(['name' => 'Second Admin']);
+        $this->actingAs($admin);
+
+        $this->get(route('users.index', ['search' => 'staff', 'role' => 'staff']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('users/index')
+                ->where('search', 'staff')
+                ->where('role', 'staff')
+                ->where('users.total', 1)
+                ->where('users.data.0.id', $staff->id)
+                ->where('stats.totalAccounts', 3)
+                ->where('stats.administratorCount', 2)
+                ->where('stats.staffCount', 1));
+
+        $this->get(route('users.create', ['search' => 'staff', 'role' => 'staff']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('users/index')
+                ->where('showCreateDialog', true)
+                ->where('search', 'staff')
+                ->where('role', 'staff')
+                ->has('users.data', 1));
+
+        $this->get(route('users.edit', ['user' => $staff->id, 'search' => 'staff', 'role' => 'staff']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('users/index')
+                ->where('showEditDialog', true)
+                ->where('user.id', $staff->id)
+                ->has('users.data', 1));
+    }
+
     public function test_user_input_is_normalized_and_email_must_be_unique(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -192,7 +229,8 @@ class UserManagementTest extends TestCase
         $this->get(route('users.edit', $matchingUser))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('users/edit')
+                ->component('users/index')
+                ->where('showEditDialog', true)
                 ->where('user.id', $matchingUser->id)
                 ->missing('user.password')
                 ->missing('user.remember_token'));

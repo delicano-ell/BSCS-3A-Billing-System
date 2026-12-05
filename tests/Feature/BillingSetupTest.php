@@ -161,7 +161,7 @@ class BillingSetupTest extends TestCase
         $customerType = CustomerType::create(['name' => 'Residential']);
         RateSchedule::create([
             'customer_type' => 'Residential',
-            'effective_from' => '2026-01-01',
+            'effective_from' => today()->subDay()->toDateString(),
         ])->rateTiers()->create([
             'min_kwh' => 0,
             'max_kwh' => null,
@@ -173,6 +173,7 @@ class BillingSetupTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('customerTypes.0.id', $customerType->id)
                 ->where('customerTypes.0.rate_schedules_count', 1)
+                ->where('customerTypes.0.current_rate_label', '₱14.00/kWh')
                 ->where('rateSchedules.0.customer_type', 'Residential')
                 ->where('rateSchedules.0.rateTiers.0.rate_per_kwh', '14.0000')
             );

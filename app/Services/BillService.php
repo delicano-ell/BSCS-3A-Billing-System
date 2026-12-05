@@ -6,9 +6,14 @@ use App\Models\Bill;
 use App\Models\BillingPeriod;
 use App\Models\MeterReading;
 use App\Rules\BillRules;
+use App\Support\BillBalanceQuery;
 use App\Support\InputCleaner;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use RuntimeException;
 
 class BillService
 {
@@ -20,15 +25,14 @@ class BillService
      * The paginated bill list for the Bills page.
      *
      * @param  mixed  $search  the raw "search" value from the URL; it is cleaned here
-     * @return array{bills: LengthAwarePaginator, search: string}
+     * @return array{bills: LengthAwarePaginator, search: string, status: string, stats: array{totalBilled: string, totalCollected: string, outstandingBalance: string, collectionRate: string, totalCount: int, paidCount: int, unpaidCount: int, overdueCount: int}}
      */
-    public function list(mixed $search = null): array
+    public function list(mixed $search = null, mixed $status = 'all'): array
     {
         $term = $this->cleanSearch($search);
+        $status = $this->cleanStatus($status);
 
-        $bills = Bill::query()
-            ->with(['customer', 'billingPeriod', 'billingStatus', 'billItems', 'payments'])
-            ->search($term)
+        $bills = $this->billsQuery($term, $status)
             ->orderByDesc('issued_at')
             ->orderByDesc('id')
             ->paginate((int) config('billing.bills_per_page'))
@@ -38,7 +42,44 @@ class BillService
         return [
             'bills' => $bills,
             'search' => $term,
+            'status' => $status,
+            'stats' => $this->stats(),
         ];
+    }
+
+    public function writeCsv(mixed $search = null, mixed $status = 'all'): void
+    {
+        $stream = fopen('php://output', 'wb');
+
+        if ($stream === false) {
+            throw new RuntimeException('Unable to open the CSV output stream.');
+        }
+
+        try {
+            $this->writeCsvRow($stream, ['ID', 'Customer', 'Meter', 'Period', 'Due Date', 'Total', 'Paid', 'Balance', 'Status']);
+
+            $this->billsQuery($this->cleanSearch($search), $this->cleanStatus($status))
+                ->orderByDesc('issued_at')
+                ->orderByDesc('id')
+                ->chunk(500, function (Collection $bills) use ($stream): void {
+                    foreach ($bills as $bill) {
+                        $row = $this->toListItem($bill);
+                        $this->writeCsvRow($stream, [
+                            $row['id'],
+                            $row['customer_name'],
+                            $row['meter_number'],
+                            $row['period'],
+                            $row['due_date'],
+                            $row['total'],
+                            $row['paid'],
+                            $row['balance'],
+                            $row['status'],
+                        ]);
+                    }
+                });
+        } finally {
+            fclose($stream);
+        }
     }
 
     /**
@@ -165,14 +206,101 @@ class BillService
         return mb_substr(InputCleaner::text($search), 0, self::SEARCH_MAX_LENGTH);
     }
 
+    private function cleanStatus(mixed $status): string
+    {
+        return is_string($status) && in_array($status, ['all', 'paid', 'unpaid', 'overdue'], true)
+            ? $status
+            : 'all';
+    }
+
+    private function billsQuery(string $search, string $status): Builder
+    {
+        $query = Bill::query()
+            ->with([
+                'customer',
+                'billingPeriod',
+                'billingStatus',
+                'billItems',
+                'currentReading.meter',
+                'payments' => fn ($payments) => $payments->orderByDesc('paid_at')->orderByDesc('id'),
+            ])
+            ->search($search);
+
+        if ($status === 'all') {
+            return $query;
+        }
+
+        $balances = DB::query()
+            ->fromSub(BillBalanceQuery::build(), 'bill_balances')
+            ->select('bill_id');
+
+        if ($status === 'paid') {
+            $balances->where('total_cents', '>', 0)
+                ->whereColumn('total_cents', '<=', 'paid_cents');
+        } else {
+            $balances->whereColumn('total_cents', '>', 'paid_cents');
+
+            if ($status === 'overdue') {
+                $balances->where('due_date', '<', today()->toDateString());
+            } else {
+                $balances->where('due_date', '>=', today()->toDateString());
+            }
+        }
+
+        return $query->whereIn('bills.id', $balances);
+    }
+
     /**
-     * @return array{id: int, customer_name: string, period: string, due_date: string, total: string, paid: string, balance: string, status: string, is_disconnected: bool}
+     * @return array{totalBilled: string, totalCollected: string, outstandingBalance: string, collectionRate: string, totalCount: int, paidCount: int, unpaidCount: int, overdueCount: int}
+     */
+    private function stats(): array
+    {
+        $today = today()->toDateString();
+        $summary = DB::query()
+            ->fromSub(BillBalanceQuery::build(), 'bill_balances')
+            ->selectRaw('COUNT(*) AS total_count')
+            ->selectRaw('COALESCE(SUM(total_cents), 0) AS billed_cents')
+            ->selectRaw('COALESCE(SUM(paid_cents), 0) AS collected_cents')
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN total_cents > paid_cents THEN total_cents - paid_cents ELSE 0 END), 0) AS outstanding_cents',
+            )
+            ->selectRaw('COALESCE(SUM(CASE WHEN total_cents > 0 AND total_cents <= paid_cents THEN 1 ELSE 0 END), 0) AS paid_count')
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN total_cents > paid_cents AND due_date >= ? THEN 1 ELSE 0 END), 0) AS unpaid_count',
+                [$today],
+            )
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN total_cents > paid_cents AND due_date < ? THEN 1 ELSE 0 END), 0) AS overdue_count',
+                [$today],
+            )
+            ->first();
+
+        $billedCents = (int) $summary->billed_cents;
+        $collectedCents = (int) $summary->collected_cents;
+
+        return [
+            'totalBilled' => $this->formatCents($billedCents),
+            'totalCollected' => $this->formatCents($collectedCents),
+            'outstandingBalance' => $this->formatCents((int) $summary->outstanding_cents),
+            'collectionRate' => $billedCents > 0
+                ? number_format(round($collectedCents / $billedCents * 100, 1), 1, '.', '')
+                : '0.0',
+            'totalCount' => (int) $summary->total_count,
+            'paidCount' => (int) $summary->paid_count,
+            'unpaidCount' => (int) $summary->unpaid_count,
+            'overdueCount' => (int) $summary->overdue_count,
+        ];
+    }
+
+    /**
+     * @return array{id: int, customer_name: string, meter_number: string, period: string, due_date: string, total: string, paid: string, balance: string, status: string, is_disconnected: bool, receipt_payment_id: int|null}
      */
     private function toListItem(Bill $bill): array
     {
         return [
             'id' => $bill->id,
             'customer_name' => $bill->customer->full_name,
+            'meter_number' => $bill->currentReading->meter->meter_number,
             'period' => $bill->billingPeriod->period_start->toDateString().' — '.$bill->billingPeriod->period_end->toDateString(),
             'due_date' => $bill->billingPeriod->due_date->toDateString(),
             'total' => number_format($bill->total(), 2, '.', ''),
@@ -180,6 +308,23 @@ class BillService
             'balance' => number_format($bill->balance(), 2, '.', ''),
             'status' => $bill->status(),
             'is_disconnected' => $bill->isDisconnected(),
+            'receipt_payment_id' => $bill->payments->first()?->id,
         ];
+    }
+
+    private function formatCents(int $cents): string
+    {
+        return number_format($cents / 100, 2, '.', '');
+    }
+
+    /**
+     * @param  resource  $stream
+     * @param  array<int, string|int|float|null>  $row
+     */
+    private function writeCsvRow($stream, array $row): void
+    {
+        if (fputcsv($stream, $row, ',', '"', '') === false) {
+            throw new RuntimeException('Unable to write a bills CSV row.');
+        }
     }
 }

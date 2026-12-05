@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BillController extends Controller
 {
@@ -16,12 +17,33 @@ class BillController extends Controller
 
     public function index(Request $request): Response
     {
-        return Inertia::render('bills/index', $this->billService->list($request->query('search')));
+        return Inertia::render('bills/index', $this->billService->list(
+            $request->query('search'),
+            $request->query('status'),
+        ));
     }
 
-    public function create(): Response
+    public function export(Request $request): StreamedResponse
     {
-        return Inertia::render('bills/create', $this->billService->createOptions());
+        return response()->streamDownload(
+            fn () => $this->billService->writeCsv(
+                $request->query('search'),
+                $request->query('status'),
+            ),
+            'bills.csv',
+            ['Content-Type' => 'text/csv; charset=UTF-8'],
+        );
+    }
+
+    public function create(Request $request): Response
+    {
+        return Inertia::render('bills/index', $this->billService->list(
+            $request->query('search'),
+            $request->query('status'),
+        ) + [
+            'createForm' => $this->billService->createOptions(),
+            'showCreateDialog' => true,
+        ]);
     }
 
     public function store(StoreBillRequest $request): RedirectResponse

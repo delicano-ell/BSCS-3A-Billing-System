@@ -17,12 +17,20 @@ class UserController extends Controller
 
     public function index(Request $request): Response
     {
-        return Inertia::render('users/index', $this->userService->list($request->query('search')));
+        return Inertia::render('users/index', $this->userService->list(
+            $request->query('search'),
+            $request->query('role'),
+        ));
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('users/create');
+        return Inertia::render('users/index', $this->userService->list(
+            $request->query('search'),
+            $request->query('role'),
+        ) + [
+            'showCreateDialog' => true,
+        ]);
     }
 
     public function store(StoreUserRequest $request): RedirectResponse
@@ -32,10 +40,14 @@ class UserController extends Controller
         return redirect()->route('users.index');
     }
 
-    public function edit(User $user): Response
+    public function edit(Request $request, User $user): Response
     {
-        return Inertia::render('users/edit', [
+        return Inertia::render('users/index', $this->userService->list(
+            $request->query('search'),
+            $request->query('role'),
+        ) + [
             'user' => $this->userService->editData($user),
+            'showEditDialog' => true,
         ]);
     }
 

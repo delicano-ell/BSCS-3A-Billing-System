@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertTriangle, CircleDollarSign, Gauge, Percent, Receipt, Wallet } from 'lucide-react';
+import { AlertTriangle, Banknote, CircleDollarSign, Gauge, Percent, Receipt, Wallet } from 'lucide-react';
 
 type Period = {
     id: number;
@@ -86,7 +86,7 @@ export default function AdminDashboard({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Admin Dashboard" />
 
-            <div className="w-0 min-w-full space-y-6 p-4">
+            <div className="w-0 min-w-full space-y-6 p-4 md:p-8">
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                     <div>
                         <p className="text-muted-foreground text-sm font-medium">Electrical Billing System</p>
@@ -152,17 +152,18 @@ export default function AdminDashboard({
                             <SummaryCard
                                 title="Overdue today"
                                 value={`₱${overdue.amount}`}
-                                detail={`${overdue.bills_count} overdue ${overdue.bills_count === 1 ? 'bill' : 'bills'} · ${overdue.disconnected_meter_count} ${overdue.disconnected_meter_count === 1 ? 'meter' : 'meters'
-                                    } disconnected`}
+                                detail={`${overdue.bills_count} overdue ${overdue.bills_count === 1 ? 'bill' : 'bills'} · ${overdue.disconnected_meter_count} ${
+                                    overdue.disconnected_meter_count === 1 ? 'meter' : 'meters'
+                                } disconnected`}
                                 icon={<AlertTriangle className="text-muted-foreground size-5" />}
                             />
                         </section>
 
                         <section className="grid grid-cols-1 gap-6 xl:grid-cols-2" aria-label="Dashboard charts">
-                            <Card>
+                            <Card className="rounded-xl">
                                 <CardHeader>
-                                    <CardTitle>Billed vs collected per billing period</CardTitle>
-                                    <CardDescription>Last 6 billing periods, oldest to newest.</CardDescription>
+                                    <CardTitle className="text-lg">Billed vs collected per billing period</CardTitle>
+                                    <CardDescription className="text-xs">Last 6 billing periods, oldest to newest.</CardDescription>
                                 </CardHeader>
                                 <CardContent>
                                     {charts.billed_vs_collected.length > 0 ? (
@@ -179,10 +180,10 @@ export default function AdminDashboard({
                                 </CardContent>
                             </Card>
 
-                            <Card>
+                            <Card className="rounded-xl">
                                 <CardHeader>
-                                    <CardTitle>Consumption by customer type</CardTitle>
-                                    <CardDescription>
+                                    <CardTitle className="text-lg">Consumption by customer type</CardTitle>
+                                    <CardDescription className="text-xs">
                                         Total kWh for {selectedPeriod ? selectedPeriod.label : 'the selected billing period'}.
                                     </CardDescription>
                                 </CardHeader>
@@ -197,10 +198,12 @@ export default function AdminDashboard({
                         </section>
 
                         <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                            <Card>
+                            <Card className="rounded-xl">
                                 <CardHeader>
-                                    <CardTitle>Top overdue customers</CardTitle>
-                                    <CardDescription>The five largest overdue balances, across all billing periods.</CardDescription>
+                                    <CardTitle className="text-lg">Top overdue customers</CardTitle>
+                                    <CardDescription className="text-xs">
+                                        The five largest overdue balances, across all billing periods.
+                                    </CardDescription>
                                 </CardHeader>
                                 <CardContent>
                                     {top_overdue_customers.length > 0 ? (
@@ -232,10 +235,10 @@ export default function AdminDashboard({
                                 </CardContent>
                             </Card>
 
-                            <Card>
+                            <Card className="rounded-xl">
                                 <CardHeader>
-                                    <CardTitle>Payment methods</CardTitle>
-                                    <CardDescription>Payments on the selected period’s bills.</CardDescription>
+                                    <CardTitle className="text-lg">Payment methods</CardTitle>
+                                    <CardDescription className="text-xs">Payments on the selected period’s bills.</CardDescription>
                                 </CardHeader>
                                 <CardContent>
                                     {payment_methods.length > 0 ? (
@@ -251,7 +254,12 @@ export default function AdminDashboard({
                                                 <tbody>
                                                     {payment_methods.map((method) => (
                                                         <tr key={method.method} className="border-t">
-                                                            <td className="p-3 font-medium">{method.method}</td>
+                                                            <td className="p-3 font-medium">
+                                                                <span className="inline-flex items-center gap-2">
+                                                                    <Banknote aria-hidden="true" className="size-3.5 text-emerald-500" />
+                                                                    {method.method}
+                                                                </span>
+                                                            </td>
                                                             <td className="p-3 text-right">{method.payments_count}</td>
                                                             <td className="p-3 text-right font-medium">₱{method.total}</td>
                                                         </tr>
@@ -266,10 +274,10 @@ export default function AdminDashboard({
                             </Card>
                         </section>
 
-                        <Card>
+                        <Card className="rounded-xl">
                             <CardHeader>
-                                <CardTitle>Collections by user</CardTitle>
-                                <CardDescription>Payments each user recorded today and in the current month.</CardDescription>
+                                <CardTitle className="text-lg">Collections by user</CardTitle>
+                                <CardDescription className="text-xs">Payments each user recorded today and in the current month.</CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <div className="overflow-x-auto rounded-md border">
@@ -308,13 +316,13 @@ export default function AdminDashboard({
                             </CardContent>
                         </Card>
 
-                        <Card>
+                        <Card className="rounded-xl">
                             <CardHeader>
-                                <CardTitle>Needs attention</CardTitle>
-                                <CardDescription>Open work in the selected billing period.</CardDescription>
+                                <CardTitle className="text-lg">Needs attention</CardTitle>
+                                <CardDescription className="text-xs">Open work in the selected billing period.</CardDescription>
                             </CardHeader>
                             <CardContent className="grid gap-4 sm:grid-cols-2">
-                                <div className="flex items-center justify-between gap-4 rounded-md border p-4">
+                                <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
                                     <div>
                                         <p className="text-2xl font-semibold">{needs_attention.meters_without_reading}</p>
                                         <p className="text-muted-foreground text-sm">Active meters without a reading</p>
@@ -326,7 +334,7 @@ export default function AdminDashboard({
                                         </Link>
                                     </Button>
                                 </div>
-                                <div className="flex items-center justify-between gap-4 rounded-md border p-4">
+                                <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
                                     <div>
                                         <p className="text-2xl font-semibold">{needs_attention.unbilled_readings}</p>
                                         <p className="text-muted-foreground text-sm">Readings not billed yet</p>
@@ -349,7 +357,7 @@ export default function AdminDashboard({
 
 function SummaryCard({ title, value, detail, icon }: { title: string; value: string | number; detail: string; icon: React.ReactNode }) {
     return (
-        <Card>
+        <Card className="rounded-xl">
             <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
                 <CardDescription>{title}</CardDescription>
                 {icon}
@@ -368,10 +376,7 @@ function EmptyState({ children }: { children: React.ReactNode }) {
 
 function GroupedBarChart({ items }: { items: { label: string; billed: string; collected: string }[] }) {
     const moneyValue = (value: string) => Number.parseFloat(value) || 0;
-    const max = Math.max(
-        1,
-        ...items.flatMap((item) => [moneyValue(item.billed), moneyValue(item.collected)]),
-    );
+    const max = Math.max(1, ...items.flatMap((item) => [moneyValue(item.billed), moneyValue(item.collected)]));
 
     return (
         <div className="space-y-5">
@@ -380,7 +385,12 @@ function GroupedBarChart({ items }: { items: { label: string; billed: string; co
                     <p className="text-sm font-medium">{item.label}</p>
                     <div className="space-y-2">
                         <BarLine label="Billed" value={`₱${item.billed}`} width={(moneyValue(item.billed) / max) * 100} className="bg-blue-600" />
-                        <BarLine label="Collected" value={`₱${item.collected}`} width={(moneyValue(item.collected) / max) * 100} className="bg-emerald-600" />
+                        <BarLine
+                            label="Collected"
+                            value={`₱${item.collected}`}
+                            width={(moneyValue(item.collected) / max) * 100}
+                            className="bg-emerald-600"
+                        />
                     </div>
                 </div>
             ))}
@@ -411,8 +421,8 @@ function BarLine({ label, value, width, className }: { label: string; value: str
     return (
         <div className="grid grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-2 text-xs sm:grid-cols-[110px_minmax(0,1fr)_auto]">
             <span className="truncate font-medium">{label}</span>
-            <div className="bg-muted h-4 overflow-hidden rounded-sm" aria-hidden="true">
-                <div className={`h-full rounded-sm ${className}`} style={{ width: `${Math.max(width, 0)}%` }} />
+            <div className="bg-muted h-3 overflow-hidden rounded-full" aria-hidden="true">
+                <div className={`h-full rounded-full ${className}`} style={{ width: `${Math.max(width, 0)}%` }} />
             </div>
             <span className="text-muted-foreground text-right whitespace-nowrap">{value}</span>
         </div>
